@@ -4,6 +4,7 @@ uvicorn
 python-multipart
 pydantic
 numpy
+chromadb>=0.5,<2
 pypdf
 torch
 transformers>=4.40,<5
