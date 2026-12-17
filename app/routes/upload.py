@@ -1,3 +1,4 @@
+#It validates file names and size, saves the document, extracts and chunks its text, stores chunks in the vector database, and returns the filename, chunk count, and vector IDs. It also cleans up failed uploads and handles model, validation, filesystem, and unexpected errors with appropriate HTTP responses.
 import logging#Imports Python’s logging module.Where: At the start of the upload route module.Why: Allows the application to record errors and operational information.
 import os#Imports Python’s operating-system interface module.Where: At the start of the module.Why: It reads environment variables with os.getenv().
 from pathlib import Path#Imports the Path class.Where: At the start of the module.Why: Provides safe, readable filesystem path operations.
