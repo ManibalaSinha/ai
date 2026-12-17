@@ -1,0 +1,11 @@
+fastapi
+uvicorn
+python-multipart
+pydantic
+numpy
+pypdf
+torch
+transformers>=4.40,<5
+sentencepiece
+pytest
+httpx

@@ -1,0 +1,10 @@
+.venv/
+.venv-1/
+.venv-2/
+.pytest_cache/
+.venv-local/
+.vscode/
+__pycache__/
+*.py[cod]
+.env
+uploaded_docs/
