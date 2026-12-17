@@ -1,3 +1,4 @@
+# Lists the Python packages the project needs to run and test. Install them with pip install -r requirements.txt.It includes FastAPI and Uvicorn for the API, Pydantic for data validation, PyTorch and Transformers for AI models, and Pytest and HTTPX for testing. transformers>=4.40,<5 specifies an allowed version range; 
 fastapi
 uvicorn
 python-multipart
