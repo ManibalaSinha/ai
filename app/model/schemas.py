@@ -1,3 +1,4 @@
+#Defines Pydantic data models for the API’s request and response formats. These schemas validate incoming query data and standardize responses for search, query latency, and document uploads.
 from pydantic import BaseModel, Field# Imports Pydantic’s BaseModel and Field classes.Where: At the start of the module, before all definitions.Why: BaseModel creates validated request/response models; Field adds constraints and metadata to model fields.
 
 class QueryRequest(BaseModel):#Defines the QueryRequest Pydantic model.Where: In this app/model/schemas.py module.Why: Represents the expected data sent when a caller submits a query.
