@@ -3,20 +3,16 @@ import logging#Imports Python’s logging module.Where: At the start of the uplo
 import os#Imports Python’s operating-system interface module.Where: At the start of the module.Why: It reads environment variables with os.getenv().
 from pathlib import Path#Imports the Path class.Where: At the start of the module.Why: Provides safe, readable filesystem path operations.
 from uuid import uuid4#Imports the uuid4 function.Where: At the start of the module.Why: Generates a unique random name for each uploaded file.
-
 from fastapi import APIRouter, File, HTTPException, UploadFile#Imports FastAPI classes and decorators used by the endpoint.Where: After the standard-library imports.Why: APIRouter defines routes, UploadFile represents uploaded files, File marks an endpoint parameter as a file upload, and HTTPException sends HTTP errors.
 from starlette.concurrency import run_in_threadpool#Imports Starlette’s thread-pool helper.Where: With the framework imports.Why: Runs blocking filesystem and embedding operations without blocking the asynchronous server
-
 from app.model.schemas import UploadResponse#Imports the UploadResponse Pydantic model.Where: From the application’s model package.Why: Validates and defines the structure of the successful API response.
 from app.services import embeddings, vector_store#Imports the embedding and vector-storage modules.Where: From the application’s services package.Why: The first extracts text and creates chunks; the second stores chunks and returns vector IDs.
 from app.utils.config import ModelUnavailableError#Imports the custom model-unavailability exception.Where: From the application configuration utilities.Why: The route can specifically detect unavailable embedding or language models.
-
 logger = logging.getLogger(__name__)#Creates a logger named after this Python module.Where: At module level.Why: Log records identify the source as this upload-route module.
 router = APIRouter()#Creates a FastAPI router.Where: At module level.Why: The upload endpoint is registered with this router instead of directly on the main app.
 UPLOAD_FOLDER = Path(os.getenv("UPLOAD_FOLDER", "uploaded_docs"))#Determines the upload directory.Where: At module level.Why: It uses the UPLOAD_FOLDER environment variable when configured, otherwise it uses uploaded_docs.
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024#Defines the maximum upload size as 10 MiB.Where: At module level.Why: 1024 * 1024 is one MiB, and the value is reused for validation.
 ALLOWED_EXTENSIONS = {".txt", ".pdf"}#Creates a set containing accepted file extensions.Where: At module level.Why: The route can quickly allow only plain text and PDF uploads.
-
 def _ingest_file(file_path: Path) -> list[int]:#Defines an internal function that ingests an uploaded document.Where: At module level.Why: It handles text extraction, chunking, and vector storage, and declares that it returns a list of integers.
     text = embeddings.extract_text(str(file_path))#Extracts text from the file and converts the Path to a string.Where: Inside _ingest_file.Why: The first argument is passed to the embedding service, which expects a filesystem path string.
     if not text.strip():#Checks whether extracted text contains only whitespace or is empty.Where: After text extraction.Why: Prevents an empty or unreadable document from being stored.
@@ -60,7 +56,6 @@ async def upload_document(file: UploadFile = File(...)):#Defines the asynchronou
         file_path.unlink(missing_ok=True)#Deletes the saved file after an unexpected processing failure.Where: Inside the generic exception handler.Why: The upload did not complete successfully.
         logger.exception("Unexpected error while processing document upload")#Logs the unexpected exception and traceback.Where: Inside the generic exception handler.Why: Captures diagnostic information for code or service failures.
         raise#Re-raises the original exception.Where: At the end of the generic exception handler.Why: It avoids hiding unexpected failures behind a generic or misleading HTTP response; FastAPI will handle or expose the server error.
-
     return {#Starts constructing the successful JSON response dictionary.Where: After processing completes successfully.Why: The dictionary is converted by FastAPI according to UploadResponse.
         "filename": filename,#Includes the original sanitized filename.Where: In the response dictionary.Why: Lets the caller confirm which document was uploaded.
         "chunks_added": len(vector_ids),#Calculates and includes the number of stored chunks.Where: In the response dictionary.Why: It gives a count of successfully indexed chunks rather than returning internal chunk objects.
