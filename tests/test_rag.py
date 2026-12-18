@@ -1,14 +1,26 @@
-import sys
 from types import SimpleNamespace
 
-import numpy as np
 import pytest
 
-from app.services import embeddings, vector_store
+from app.services import embeddings, rag, vector_store
 from app.utils.config import ModelUnavailableError
 
 
-def test_chunk_text_overlaps_adjacent_chunks():
+class WhitespaceTokenizer:
+    def encode(self, text, add_special_tokens=False):
+        return text.split()
+
+    def decode(self, tokens, **kwargs):
+        return " ".join(tokens)
+
+
+def test_chunk_text_overlaps_adjacent_chunks(monkeypatch):
+    monkeypatch.setattr(
+        embeddings,
+        "_load_model",
+        lambda: (None, WhitespaceTokenizer(), None),
+    )
+
     chunks = embeddings.chunk_text(
         "alpha bravo charlie delta echo foxtrot golf",
         chunk_size=4,
@@ -33,10 +45,16 @@ def test_chunk_text_rejects_invalid_sizes(chunk_size, overlap):
 def test_local_answer_generator_returns_generated_text(monkeypatch):
     from app.services import llm_service
 
+    class FakeTokenizer:
+        def encode(self, text, **kwargs):
+            return text.split()
+
     class FakeGenerator:
+        tokenizer = FakeTokenizer()
+
         def __call__(self, prompt, **kwargs):
             assert prompt == "Answer from context"
-            assert kwargs == {"max_new_tokens": 128, "truncation": True}
+            assert kwargs == {"max_new_tokens": 128, "truncation": False}
             return [{"generated_text": "  A local answer.  "}]
 
     monkeypatch.setattr(llm_service, "_generator", FakeGenerator())
@@ -51,7 +69,7 @@ def test_local_answer_generator_reports_removed_pipeline_task(monkeypatch):
         raise KeyError("task removed")
 
     monkeypatch.setitem(
-        sys.modules,
+        __import__("sys").modules,
         "transformers",
         SimpleNamespace(pipeline=removed_task),
     )
@@ -61,30 +79,95 @@ def test_local_answer_generator_reports_removed_pipeline_task(monkeypatch):
         llm_service._load_generator()
 
 
-def test_vector_search_ranks_by_cosine_similarity_and_reuses_matrix(monkeypatch):
+def _set_vector_store(monkeypatch, tmp_path, embedding_map):
+    monkeypatch.setattr(vector_store, "CHROMA_DB_PATH", tmp_path)
+    monkeypatch.setattr(vector_store, "_client", None)
+    monkeypatch.setattr(vector_store, "_collection", None)
     monkeypatch.setattr(
-        vector_store,
-        "_normalized_vectors",
-        np.empty((0, 0), dtype=np.float32),
+        embeddings,
+        "embed_texts",
+        lambda texts: [embedding_map[text] for text in texts],
     )
-    monkeypatch.setattr(vector_store, "_metadata", [])
-    fake_embeddings = {
+    monkeypatch.setattr(
+        embeddings,
+        "embed_text",
+        lambda text: embedding_map[text],
+    )
+
+
+def test_chroma_search_ranks_cosine_similarity_and_persists(monkeypatch, tmp_path):
+    embedding_map = {
         "first": [1.0, 0.0],
         "second": [0.0, 1.0],
         "question": [0.8, 0.2],
     }
+    _set_vector_store(monkeypatch, tmp_path, embedding_map)
+
+    ids = vector_store.add_chunks(["first", "second"])
+    results = vector_store.search_vector("question", top_k=2)
+
+    assert len(ids) == 2
+    assert all(isinstance(vector_id, str) for vector_id in ids)
+    assert [chunk for chunk, _ in results] == ["first", "second"]
+    assert results[0][1] > results[1][1]
+    monkeypatch.setattr(vector_store, "_client", None)
+    monkeypatch.setattr(vector_store, "_collection", None)
+    assert vector_store.search_vector("question", top_k=2) == results
+
+
+def test_vector_search_rejects_nonpositive_top_k():
+    with pytest.raises(ValueError, match="top_k"):
+        vector_store.search_vector("question", top_k=0)
+
+
+def test_rag_respects_context_budget_and_reports_usage(monkeypatch):
     monkeypatch.setattr(
-        embeddings,
-        "embed_text",
-        lambda text: fake_embeddings[text],
+        vector_store,
+        "search_vector",
+        lambda query, top_k: [("relevant source", 0.9), ("another source", 0.8)],
+    )
+    monkeypatch.setattr(rag, "count_tokens", lambda text: len(text.split()))
+    captured = {}
+
+    def fake_call(prompt):
+        captured["prompt"] = prompt
+        return "grounded answer", 12, 3
+
+    monkeypatch.setattr(rag, "call_llm_with_usage", fake_call)
+    monkeypatch.setattr(rag, "RAG_MAX_INPUT_TOKENS", 26)
+
+    result = rag.query_documents("what is relevant?")
+
+    assert "relevant source" in captured["prompt"]
+    assert result["answer"] == "grounded answer"
+    assert result["retrieved_chunks"] == 1
+    assert result["sources"] == ["relevant source"]
+    assert result["prompt_tokens"] == 12
+    assert result["completion_tokens"] == 3
+
+
+def test_direct_mode_skips_retrieval(monkeypatch):
+    monkeypatch.setattr(
+        vector_store,
+        "search_vector",
+        lambda *args, **kwargs: pytest.fail("direct mode must not retrieve"),
+    )
+    monkeypatch.setattr(
+        rag,
+        "call_llm_with_usage",
+        lambda prompt: ("direct answer", 8, 2),
     )
 
-    assert vector_store.add_chunks(["first", "second"]) == [0, 1]
-    cached_matrix = vector_store._normalized_vectors
+    result = rag.query_documents("general question", mode="direct")
 
-    results = vector_store.search_vector("question", top_k=2)
-    repeated_results = vector_store.search_vector("question", top_k=2)
+    assert result["answer"] == "direct answer"
+    assert result["sources"] == []
+    assert result["retrieved_chunks"] == 0
 
-    assert [chunk for chunk, _ in results] == ["first", "second"]
-    assert results == repeated_results
-    assert vector_store._normalized_vectors is cached_matrix
+
+def test_rag_rejects_irrelevant_retrieval(monkeypatch):
+    monkeypatch.setattr(vector_store, "search_vector", lambda *args, **kwargs: [("noise", -0.5)])
+    monkeypatch.setattr(rag, "RAG_MIN_SIMILARITY", 0)
+
+    with pytest.raises(rag.NoDocumentsError, match="relevant enough"):
+        rag.query_documents("question")

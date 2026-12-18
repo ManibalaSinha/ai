@@ -19,7 +19,13 @@ def test_ask_returns_answer_and_sources(monkeypatch):
     monkeypatch.setattr(
         rag,
         "query_documents",
-        lambda query: ("A programming language.", ["Python is a programming language."]),
+        lambda query, mode: {
+            "answer": "A programming language.",
+            "sources": ["Python is a programming language."],
+            "prompt_tokens": 20,
+            "completion_tokens": 5,
+            "retrieved_chunks": 1,
+        },
     )
 
     response = client.post("/ask", json={"query": "What is Python?"})
@@ -28,10 +34,12 @@ def test_ask_returns_answer_and_sources(monkeypatch):
     assert response.json()["answer"] == "A programming language."
     assert response.json()["sources"] == ["Python is a programming language."]
     assert response.json()["latency"] >= 0
+    assert response.json()["prompt_tokens"] == 20
+    assert response.json()["mode"] == "rag"
 
 
 def test_ask_reports_missing_documents(monkeypatch):
-    def no_documents(query):
+    def no_documents(query, mode):
         raise rag.NoDocumentsError("No documents have been uploaded yet")
 
     monkeypatch.setattr(rag, "query_documents", no_documents)
@@ -46,7 +54,7 @@ def test_upload_saves_with_generated_name_and_ingests_file(monkeypatch, tmp_path
     monkeypatch.setattr(upload, "UPLOAD_FOLDER", tmp_path)
     monkeypatch.setattr(upload.embeddings, "extract_text", lambda path: "sample document")
     monkeypatch.setattr(upload.embeddings, "chunk_text", lambda text: ["sample document"])
-    monkeypatch.setattr(upload.vector_store, "add_chunks", lambda chunks: [7])
+    monkeypatch.setattr(upload.vector_store, "add_chunks", lambda chunks: ["vector-7"])
 
     response = client.post(
         "/upload/",
@@ -57,7 +65,7 @@ def test_upload_saves_with_generated_name_and_ingests_file(monkeypatch, tmp_path
     assert response.json() == {
         "filename": "notes.txt",
         "chunks_added": 1,
-        "vector_ids": [7],
+        "vector_ids": ["vector-7"],
     }
     saved_files = list(tmp_path.iterdir())
     assert len(saved_files) == 1
@@ -122,7 +130,7 @@ def test_upload_reports_unavailable_local_model_and_removes_saved_file(monkeypat
 
 
 def test_ask_reports_unavailable_local_model(monkeypatch):
-    def unavailable_model(query):
+    def unavailable_model(query, mode):
         raise ModelUnavailableError(
             "Could not load local answer model. Check the model installation."
         )

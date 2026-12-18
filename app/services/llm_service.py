@@ -1,6 +1,6 @@
 from threading import Lock
 
-from app.utils.config import ModelUnavailableError
+from app.utils.config import MAX_NEW_TOKENS, ModelUnavailableError, RAG_MAX_INPUT_TOKENS
 
 CHAT_MODEL = "google/flan-t5-small"
 _generator = None
@@ -25,7 +25,29 @@ def _load_generator():
     return _generator
 
 
-def call_llm(prompt: str) -> str:
+def count_tokens(text: str) -> int:
+    return len(_load_generator().tokenizer.encode(text))
+
+
+class PromptTooLongError(ValueError):
+    pass
+
+
+def call_llm_with_usage(
+    prompt: str, max_input_tokens: int = RAG_MAX_INPUT_TOKENS
+) -> tuple[str, int, int]:
     generator = _load_generator()
-    result = generator(prompt, max_new_tokens=128, truncation=True)
-    return result[0]["generated_text"].strip()
+    prompt_tokens = len(generator.tokenizer.encode(prompt))
+    if prompt_tokens > max_input_tokens:
+        raise PromptTooLongError(
+            f"Prompt contains {prompt_tokens} tokens; limit is {max_input_tokens}"
+        )
+    result = generator(prompt, max_new_tokens=MAX_NEW_TOKENS, truncation=False)
+    answer = result[0]["generated_text"].strip()
+    completion_tokens = len(generator.tokenizer.encode(answer, add_special_tokens=False))
+    return answer, prompt_tokens, completion_tokens
+
+
+def call_llm(prompt: str) -> str:
+    answer, _, _ = call_llm_with_usage(prompt)
+    return answer

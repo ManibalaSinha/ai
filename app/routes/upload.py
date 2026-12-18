@@ -13,12 +13,12 @@ router = APIRouter()#Creates a FastAPI router.Where: At module level.Why: The up
 UPLOAD_FOLDER = Path(os.getenv("UPLOAD_FOLDER", "uploaded_docs"))#Determines the upload directory.Where: At module level.Why: It uses the UPLOAD_FOLDER environment variable when configured, otherwise it uses uploaded_docs.
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024#Defines the maximum upload size as 10 MiB.Where: At module level.Why: 1024 * 1024 is one MiB, and the value is reused for validation.
 ALLOWED_EXTENSIONS = {".txt", ".pdf"}#Creates a set containing accepted file extensions.Where: At module level.Why: The route can quickly allow only plain text and PDF uploads.
-def _ingest_file(file_path: Path) -> list[int]:#Defines an internal function that ingests an uploaded document.Where: At module level.Why: It handles text extraction, chunking, and vector storage, and declares that it returns a list of integers.
+def _ingest_file(file_path: Path) -> list[str]:
     text = embeddings.extract_text(str(file_path))#Extracts text from the file and converts the Path to a string.Where: Inside _ingest_file.Why: The first argument is passed to the embedding service, which expects a filesystem path string.
     if not text.strip():#Checks whether extracted text contains only whitespace or is empty.Where: After text extraction.Why: Prevents an empty or unreadable document from being stored.
         raise ValueError("The uploaded document contains no extractable text")#Raises a ValueError with a user-facing message.Where: Inside the empty-text check.Why: The upload endpoint catches this exception and returns an HTTP 400 error.
     chunks = embeddings.chunk_text(text)#Splits the extracted text into smaller chunks.Where: Inside _ingest_file.Why: Vector databases normally store content in manageable chunks instead of the entire document.
-    return vector_store.add_chunks(chunks)#Adds the chunks to the vector store and returns its vector IDs.Where: At the end of _ingest_file.Why: This completes ingestion and provides IDs needed by the API response.
+    return vector_store.add_chunks(chunks)
 
 @router.post("/", status_code=201, response_model=UploadResponse)#Registers the function as a FastAPI POST endpoint.Where: Immediately above upload_document.Why: Requests to the router’s / path create a resource, return status 201, and serialize the response through UploadResponse.
 async def upload_document(file: UploadFile = File(...)):#Defines the asynchronous upload endpoint.Where: Under the route decorator.Why: file is required and FastAPI treats it as an uploaded file.
@@ -37,7 +37,7 @@ async def upload_document(file: UploadFile = File(...)):#Defines the asynchronou
     try:#Starts a block that catches and converts processing errors.Where: Before directory creation and file processing.Why: It ensures partial uploads are deleted and consistent HTTP errors are returned.
         UPLOAD_FOLDER.mkdir(parents=True, exist_ok=True)#Creates the upload directory if it does not exist.Where: Inside the protected processing block.Why: parents=True creates missing parent directories and exist_ok=True prevents an error if the directory already exists.
         await run_in_threadpool(file_path.write_bytes, content)#Writes the uploaded bytes to disk using a thread pool.Where: Inside the processing block.Why: write_bytes is blocking, so it is offloaded to avoid freezing the asynchronous event loop.
-        vector_ids = await run_in_threadpool(_ingest_file, file_path)#Runs text extraction and vector ingestion in a thread pool.Where: After saving the file.Why: Ingestion may perform blocking I/O or model operations and stores the returned IDs in vector_ids.
+        vector_ids = await run_in_threadpool(_ingest_file, file_path)
     except ModelUnavailableError as exc:#Catches a custom exception indicating that a required model is unavailable.Where: In the processing exception chain.Why: Allows the route to return a more specific service-unavailable response.
         file_path.unlink(missing_ok=True)#Deletes the saved upload if it exists.Where: Inside the model-unavailable handler.Why: It prevents leaving a partial or unusable file on disk.
         logger.exception("Local model unavailable during document upload")#Logs an error with the current exception traceback.Where: Inside the model-unavailable handler.Why: It records the local model failure for diagnostics.

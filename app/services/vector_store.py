@@ -1,66 +1,72 @@
 from threading import RLock
 from typing import List, Tuple
+from uuid import uuid4
 
 import numpy as np
+import chromadb
 
 from app.services import embeddings
+from app.utils.config import CHROMA_DB_PATH, RAG_TOP_K
 
-_normalized_vectors = np.empty((0, 0), dtype=np.float32)
-_metadata: List[str] = []
 _lock = RLock()
+_client = None
+_collection = None
 
 
-def add_chunks(chunks: List[str]) -> List[int]:
-    global _normalized_vectors
+def _get_collection():
+    global _client, _collection
+    with _lock:
+        if _collection is None:
+            _client = chromadb.PersistentClient(path=str(CHROMA_DB_PATH))
+            _collection = _client.get_or_create_collection(
+                name="document_chunks_cosine_v1",
+                metadata={"hnsw:space": "cosine"},
+            )
+        return _collection
+
+
+def add_chunks(chunks: List[str]) -> List[str]:
     if not chunks:
         return []
 
-    new_vectors = np.asarray([embeddings.embed_text(chunk) for chunk in chunks], dtype=np.float32)
+    new_vectors = np.asarray(embeddings.embed_texts(chunks), dtype=np.float32)
     if new_vectors.ndim != 2 or new_vectors.shape[1] == 0:
         raise ValueError("Embeddings must be non-empty vectors")
     if not np.all(np.isfinite(new_vectors)):
         raise ValueError("Embeddings must contain only finite values")
-    norms = np.linalg.norm(new_vectors, axis=1, keepdims=True)
-    if np.any(norms == 0):
+    if np.any(np.linalg.norm(new_vectors, axis=1) == 0):
         raise ValueError("Embeddings must have a non-zero norm")
-    normalized = new_vectors / norms
-
+    ids = [uuid4().hex for _ in chunks]
     with _lock:
-        if _normalized_vectors.size and new_vectors.shape[1] != _normalized_vectors.shape[1]:
-            raise ValueError("Embedding dimensions do not match the existing vector store")
-        first_id = len(_metadata)
-        _normalized_vectors = (
-            normalized
-            if not _normalized_vectors.size
-            else np.vstack((_normalized_vectors, normalized))
+        _get_collection().add(
+            ids=ids,
+            documents=chunks,
+            embeddings=new_vectors.tolist(),
         )
-        _metadata.extend(chunks)
-        return list(range(first_id, first_id + len(chunks)))
+    return ids
 
 
-def search_vector(query: str, top_k: int = 3) -> List[Tuple[str, float]]:
+def search_vector(query: str, top_k: int = RAG_TOP_K) -> List[Tuple[str, float]]:
     if top_k <= 0:
         raise ValueError("top_k must be greater than zero")
-    with _lock:
-        if not _metadata:
-            return []
-        matrix = _normalized_vectors
-        metadata = tuple(_metadata)
-
     query_vector = np.asarray(embeddings.embed_text(query), dtype=np.float32)
-    if query_vector.ndim != 1 or query_vector.shape[0] != matrix.shape[1]:
-        raise ValueError("Query embedding dimensions do not match the vector store")
+    if query_vector.ndim != 1 or query_vector.shape[0] == 0:
+        raise ValueError("Query embedding must be a non-empty vector")
     if not np.all(np.isfinite(query_vector)):
         raise ValueError("Query embedding must contain only finite values")
-    norm = np.linalg.norm(query_vector)
-    if norm == 0:
+    if np.linalg.norm(query_vector) == 0:
         raise ValueError("Query embedding must have a non-zero norm")
 
-    scores = matrix @ (query_vector / norm)
-    count = min(top_k, len(metadata))
-    if count == len(metadata):
-        top_indices = np.argsort(scores)[::-1]
-    else:
-        candidates = np.argpartition(scores, -count)[-count:]
-        top_indices = candidates[np.argsort(scores[candidates])[::-1]]
-    return [(metadata[i], float(scores[i])) for i in top_indices]
+    with _lock:
+        collection = _get_collection()
+        collection_size = collection.count()
+        if collection_size == 0:
+            return []
+        results = collection.query(
+            query_embeddings=[query_vector.tolist()],
+            n_results=min(top_k, collection_size),
+            include=["documents", "distances"],
+        )
+    documents = results["documents"][0]
+    distances = results["distances"][0]
+    return [(document, float(1 - distance)) for document, distance in zip(documents, distances)]
