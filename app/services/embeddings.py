@@ -1,15 +1,20 @@
-import os
-from threading import Lock
-from typing import List
+#handles text extraction, word-based chunking, and generating local sentence embeddings.
+import os#Imports Python’s operating-system utilities.**Where:** Used later by `extract_text` to inspect file extensions.**Why:** `os.path.splitext()` needs this module.
+from threading import Lock#Imports a thread lock class. **Where:** Used for `_model_lock`.**Why:** Prevents multiple threads from loading the embedding model simultaneously
 
-from app.utils.config import ModelUnavailableError
-
-EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
-_model = None
-_model_lock = Lock()
+from typing import List#Imports the `List` type used in type annotations.**Where:** Used by `chunk_text()` and `embed_text()`.**Why:** Makes it clear that these functions return lists.
 
 
-def _load_model():
+from app.utils.config import ModelUnavailableError#Imports a project-specific configuration exception.**Where:** From `app/utils/config.py`.*Why:** Provides a consistent application error when the model cannot be loaded.
+
+
+EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"#Defines the Hugging Face model identifier.*Why:** Centralizes the model name so loading and error messages use one value.
+
+_model = None#
+_model_lock = Lock()#
+
+
+def _load_model():#
     global _model
     if _model is None:
         with _model_lock:
