@@ -64,15 +64,15 @@ def extract_text(file_path: str) -> str:#Defines a function that extracts text f
 
 **Why:** It converts a multi-page PDF into one searchable text string.
  as exc:
-            raise ValueError("The uploaded PDF could not be read") from exc
-    raise ValueError(f"Unsupported file type: {ext}")
+            raise ValueError("The uploaded PDF could not be read") from exc#Raises a clear error for unreadable PDFs.**Where:** Returned to the upload handler.**Why:** It gives the caller a useful explanation.
+    raise ValueError(f"Unsupported file type: {ext}")#**What:** Raises an error for every extension other than TXT or PDF.**Where:** At the end of `extract_text()`.Why:** The service does not support arbitrary binary or document formats.
 
 
-def chunk_text(
+def chunk_text(#Begins the text-chunking function.*Where:** Used before embedding uploaded document text.Why:** Large documents must be split into model-sized pieces.
     text: str, chunk_size: int = CHUNK_SIZE, overlap: int = CHUNK_OVERLAP
-) -> List[str]:
-    """Split text into model-token chunks with overlap to preserve boundary context."""
-    if chunk_size <= 0:
+) -> List[str]:#Defines the text and chunking parameters.*Where:** In `chunk_text()`.Why:** It uses configured defaults but allows callers to override chunk size and overlap.
+    """Split text into model-token chunks with overlap to preserve boundary context."""#Documents the chunking behavior.Where:** Inside `chunk_text()`.Why:** It explains that chunks overlap to preserve context at boundaries.
+    if chunk_size <= 0:#
         raise ValueError("chunk_size must be greater than zero")
     if overlap < 0 or overlap >= chunk_size:
         raise ValueError("overlap must be between zero and chunk_size - 1")
