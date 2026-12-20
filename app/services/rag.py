@@ -1,5 +1,6 @@
-from typing import TypedDict
+#implements the application’s Retrieval-Augmented Generation logic. It supports direct model answers and document-grounded answers, searches relevant document chunks, respects the configured token budget, and returns answer metadata.
 
+from typing import TypedDict#Imports `TypedDict`, which defines structured dictionary types.Where:** Used for `QueryResult`.*Why:** It specifies the expected keys and value types returned by `query_documents()`.
 from app.services import vector_store
 from app.services.llm_service import (
     PromptTooLongError,
