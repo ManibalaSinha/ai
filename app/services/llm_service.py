@@ -1,3 +1,5 @@
+#manages loading and using a local Hugging Face text-generation model. It counts prompt tokens, rejects oversized prompts, generates answers, and reports prompt and completion token usage.
+
 from threading import Lock
 
 from app.utils.config import MAX_NEW_TOKENS, ModelUnavailableError, RAG_MAX_INPUT_TOKENS
