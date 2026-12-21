@@ -65,21 +65,21 @@ Where:** When the candidate prompt exceeds the token limit.*Why:** The chunk loo
         used_chunks.append(chunk)#Adds the candidate chunk to the selected context.*Where:** When the candidate prompt fits.Why:** It ensures the chunk is included in the final prompt.
 
     if not used_chunks:#Checks whether any chunks fit the token budget.Where:** After processing all relevant chunks.Why:** The final prompt cannot be grounded in document context if every chunk is too large.
-        raise PromptTooLongError(
-            "The question and retrieved context exceed the configured model input budget"
+        raise PromptTooLongError(#Begins raising the oversized-context exception.Where:** When no chunk can fit.*Why:** It explains that the question and retrieved context exceed the model budget.
+            "The question and retrieved context exceed the configured model input budget"#Defines the prompt-length error message.Where:** Inside `PromptTooLongError`.Why:** It provides an actionable explanation of why RAG generation cannot proceed.
         )
-    context_text = "\n\n".join(used_chunks)
-    prompt = base_prompt.replace("Context:\n\n", f"Context:\n{context_text}\n\n")
-    answer, prompt_tokens, completion_tokens = call_llm_with_usage(prompt)
-    return {
-        "answer": answer,
-        "sources": used_chunks,
-        "prompt_tokens": prompt_tokens,
-        "completion_tokens": completion_tokens,
-        "retrieved_chunks": len(used_chunks),
+    context_text = "\n\n".join(used_chunks)#Joins the selected chunks into one context string.*Where:** After chunk selection succeeds.Why:** It creates the document context inserted into the final prompt.
+    prompt = base_prompt.replace("Context:\n\n", f"Context:\n{context_text}\n\n")#Creates the final RAG prompt.*Where:** After joining selected chunks.*Why:** It inserts the complete fitted context before the question.
+    answer, prompt_tokens, completion_tokens = call_llm_with_usage(prompt)#Generates the final answer and usage counts.Where:** After building the final prompt.Why:** It sends the grounded prompt to the local language model.
+    return {#Begins constructing the RAG-mode result dictionary.Where:** After answer generation.Why:** It packages answer, sources, token usage, and retrieval metadata.
+        "answer": answer,#Stores the generated RAG answer.Where:** In the RAG result dictionary.Why:** It supplies the answer field.
+        "sources": used_chunks,#Stores the document chunks included in the prompt.Where:** In the RAG result dictionary.Why:** It identifies the source context used to generate the answer.
+        "prompt_tokens": prompt_tokens,#Stores the final prompt token count.*Where:** In the RAG result dictionary.*Why:** It exposes prompt usage.
+        "completion_tokens": completion_tokens,#Stores the completion token count.Where:** In the RAG result dictionary.Why:** It exposes generated answer usage.
+        "retrieved_chunks": len(used_chunks),#* Stores the number of chunks actually included.Where:** In the RAG result dictionary.Why:** It differs from raw search count by reporting chunks that fit the prompt budget.
     }
 
 
-def rag_pipeline(query: str) -> str:
-    """Return only the answer for consumers such as the agent tool."""
-    return query_documents(query)["answer"]
+def rag_pipeline(query: str) -> str:#Defines a simplified RAG wrapper.Where:** Used by consumers that need only the answer text.Why:** It hides retrieval result metadata from agent-tool callers.
+    """Return only the answer for consumers such as the agent tool."""#Documents the wrapper’s purpose.Where:** Inside `rag_pipeline()`.Why:** It explains that callers receive only answer text.
+    return query_documents(query)["answer"]#Runs RAG in the default mode and extracts the answer field.Where:** In `rag_pipeline()`.Why:** It provides a simple string return for agent-tool or other simple consumers
