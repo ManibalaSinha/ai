@@ -1,3 +1,4 @@
+#Defines Pydantic data models for the API’s request and response formats. These schemas validate incoming query data and standardize responses for search, query latency, and document uploads.
 from typing import Literal#Imports the `Literal` type |where schemas.py`, line 1 |why Restricts a value to a fixed set of strings
 from pydantic import BaseModel, Field#Imports Pydantic model and validation primitives | where schemas.py`, line 3 | why Enables typed API request/response models with validation
 class QueryRequest(BaseModel):#Defines the query request model | `app/model/schemas.py`, lines 6–8 | Validates and structures incoming query requests
