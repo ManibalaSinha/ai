@@ -1,31 +1,32 @@
-from threading import RLock
-from typing import List, Tuple
-from uuid import uuid4
+#stores document chunks and their embeddings in persistent ChromaDB storage. It also validates embeddings and searches for document chunks most similar to a query.
+from threading import RLock#Imports Python’s reentrant thread lock.Where:** Used for `_lock`.Why:** It prevents concurrent access to the shared ChromaDB client and collection
+from typing import List, Tuple#Imports `List` and `Tuple` type annotations.Where:** Used in `add_chunks()` and `search_vector()`.Why:** It declares that chunk lists contain strings and search results contain string/score pairs.
+from uuid import uuid4#Imports UUID generation.Where:** Used inside `add_chunks()`.Why:** It creates unique identifiers for stored document chunks.
 
-import numpy as np
-import chromadb
+import numpy as np#Imports NumPy.Where:** Used to validate and convert embeddings.Why:** NumPy provides numerical array operations for embedding validation and ChromaDB compatibility.
+import chromadb#Imports the ChromaDB client library.Where:** Used in `_get_collection()` and document operations.Why:** It provides persistent vector-storage and similarity-search functionality.
 
-from app.services import embeddings
-from app.utils.config import CHROMA_DB_PATH, RAG_TOP_K
+from app.services import embeddings#Imports the local embedding service.Where:** Used to convert document chunks and queries into vectors.Why:** ChromaDB stores and searches numerical embeddings rather than raw text.
+from app.utils.config import CHROMA_DB_PATH, RAG_TOP_K#Imports the database location and default search result count.Where:** Used in `_get_collection()` and `search_vector()`.Why:** It centralizes persistent-storage and retrieval configuration.
+_lock = RLock()#Creates a reentrant thread lock.Where:** At module level.Why:** It protects shared ChromaDB objects while allowing nested lock acquisition.
+_client = None#Initializes the module-level ChromaDB client cache.Where:** At module level.Why:** It avoids creating multiple persistent clients.
+_collection = None#Initializes the module-level collection cache.Where:** At module level.Why:** It keeps the document collection available for subsequent operations.
 
-_lock = RLock()
-_client = None
-_collection = None
-
-
-def _get_collection():
-    global _client, _collection
-    with _lock:
-        if _collection is None:
-            _client = chromadb.PersistentClient(path=str(CHROMA_DB_PATH))
-            _collection = _client.get_or_create_collection(
-                name="document_chunks_cosine_v1",
-                metadata={"hnsw:space": "cosine"},
+def _get_collection():#Defines a function that returns the ChromaDB collection.Where:** Called by `add_chunks()` and `search_vector()`.Why:** It initializes the persistent database and collection lazily when first needed
+    global _client, _collection#Allows the function to update the module-level client and collection variables.Where:** Inside `_get_collection()`.Why:** The initialized objects must be reused across function calls.
+    with _lock:#Acquires the thread lock.Where:** Around collection initialization.Why:** It prevents simultaneous threads from creating duplicate clients or collections.
+        if _collection is None:#Checks whether the collection has already been initialized.Where:** Inside `_get_collection()`.Why:** It avoids reopening ChromaDB and recreating the collection.
+            _client = chromadb.PersistentClient(path=str(CHROMA_DB_PATH))#Creates a persistent ChromaDB client.
+Where:** Inside the collection initialization block.Why:** It loads or creates database files at `CHROMA_DB_PATH`.
+            _collection = _client.get_or_create_collection(#Begins getting or creating the document collection.
+Where:** Inside `_get_collection()`.Why:** It ensures the same named collection is reused between application runs.
+                name="document_chunks_cosine_v1",#Specifies the collection name.Where:** In `get_or_create_collection()`.Why:** The fixed name identifies the stored document-chunk collection.
+                metadata={"hnsw:space": "cosine"},#Configures cosine similarity for collection vectors.Where:** In `get_or_create_collection()`.Why:** Cosine. similarity ranks document chunks by vector direction.
             )
-        return _collection
+        return _collection#Returns the initialized collection.Where:** At the end of `_get_collection()`.Why:** Callers receive the collection for insert or search operations.
 
 
-def add_chunks(chunks: List[str]) -> List[str]:
+def add_chunks(chunks: List[str]) ->#Defines the function that embeds and stores document chunks.Where:** Called by the document upload pipeline.Why:** It makes text searchable by converting chunks into vectors List[str]:
     if not chunks:
         return []
 
