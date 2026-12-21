@@ -26,16 +26,15 @@ Where:** Inside `_get_collection()`.Why:** It ensures the same named collection 
         return _collection#Returns the initialized collection.Where:** At the end of `_get_collection()`.Why:** Callers receive the collection for insert or search operations.
 
 
-def add_chunks(chunks: List[str]) ->#Defines the function that embeds and stores document chunks.Where:** Called by the document upload pipeline.Why:** It makes text searchable by converting chunks into vectors List[str]:
-    if not chunks:
-        return []
-
-    new_vectors = np.asarray(embeddings.embed_texts(chunks), dtype=np.float32)
-    if new_vectors.ndim != 2 or new_vectors.shape[1] == 0:
-        raise ValueError("Embeddings must be non-empty vectors")
-    if not np.all(np.isfinite(new_vectors)):
-        raise ValueError("Embeddings must contain only finite values")
-    if np.any(np.linalg.norm(new_vectors, axis=1) == 0):
+def add_chunks(chunks: List[str]) ->List[str]:#Defines the function that embeds and stores document chunks.Where:** Called by the document upload pipeline.Why:** It makes text searchable by converting chunks into vectors 
+    if not chunks:#Checks whether the chunk list is empty.Where:** At the start of `add_chunks()`.Why:** Empty input should not create embeddings or database records.
+        return []#Returns an empty list of IDs.Where:** When `chunks` is empty.Why:** It indicates that no document chunks were added.
+    new_vectors = np.asarray(embeddings.embed_texts(chunks), dtype=np.float32)#Generates chunk embeddings and converts them into a NumPy float32 array.Where:** At the start of storage processing.Why:** ChromaDB requires numerical vectors in a consistent float format.
+    if new_vectors.ndim != 2 or new_vectors.shape[1] == 0:#Checks that embeddings form a non-empty two-dimensional matrix.Where:** Immediately after embedding generation.Why:** A valid embedding batch must contain rows and at least one column.
+        raise ValueError("Embeddings must be non-empty vectors")#Raises an error for invalid embedding shape.Where:** Inside the embedding-shape validation.Why:** It prevents malformed vectors from being stored.
+    if not np.all(np.isfinite(new_vectors)):#Checks that every embedding value is finite.Where:** After shape validation.Why:** NaN or infinite values cannot reliably support vector search.
+        raise ValueError("Embeddings must contain only finite values")#Raises an error for non-finite embedding values.Where:** When the finite-value check fails.Why:** It prevents corrupt numerical vectors from entering the database.
+    if np.any(np.linalg.norm(new_vectors, axis=1) == 0):#Calculates each embedding’s norm and checks for zero vectors.Where:** After finite-value validation.Why:** Zero vectors cannot represent meaningful similarity.
         raise ValueError("Embeddings must have a non-zero norm")
     ids = [uuid4().hex for _ in chunks]
     with _lock:
