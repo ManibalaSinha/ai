@@ -85,14 +85,13 @@ Defines an unsupported-file upload test.Where:** In `tests/test_api.py`.Why:** I
 
 
 def test_upload_rejects_unreadable_pdf_and_removes_saved_file(monkeypatch, tmp_path):#Defines an unreadable-PDF test.*Where:** In `tests/test_api.py`.*Why:** It verifies both parsing failure and cleanup behavior.
-    monkeypatch.setattr(upload, "UPLOAD_FOLDER", tmp_path)
-
-    response = client.post(
-        "/upload/",
-        files={"file": ("broken.pdf", b"not a PDF", "application/pdf")},
+    monkeypatch.setattr(upload, "UPLOAD_FOLDER", tmp_path)#Redirects saved files to the temporary directory.Where:** In the unreadable-PDF test.Why:** The test can then confirm that cleanup leaves no file behind.
+    response = client.post(#Begins the unreadable-PDF request.Where:** Inside the cleanup test.Why:** It submits invalid PDF bytes.
+        "/upload/",#Targets `/upload/`.Where:** In `client.post()`.Why:** It exercises PDF extraction and error handling.
+        files={"file": ("broken.pdf", b"not a PDF", "application/pdf")},#Sends invalid PDF bytes with a `.pdf` filename.Where:** In the multipart payload.*Why:** It forces PDF parsing to fail.
     )
 
-    assert response.status_code == 400
+    assert response.status_code == 400#Checks for HTTP 400.Where:** After the response.Why:** A malformed uploaded document is invalid client input.
     assert response.json()["detail"] == "The uploaded PDF could not be read"
     assert list(tmp_path.iterdir()) == []
 
