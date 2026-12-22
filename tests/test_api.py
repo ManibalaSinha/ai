@@ -119,29 +119,33 @@ def test_upload_reports_unavailable_local_model_and_removes_saved_file(monkeypat
         )#Begins raising the unavailable-model exception.Where:** Inside `unavailable_model()`.Why:** It exercises upload error handling for local model failures.
 
  
-    monkeypatch.setattr(upload.embeddings, "extract_text", lambda path: "sample document")
-    monkeypatch.setattr(upload.embeddings, "chunk_text", lambda text: ["sample document"])
-    monkeypatch.setattr(upload.vector_store, "add_chunks", unavailable_model)
+    monkeypatch.setattr(upload.embeddings, "extract_text", lambda path: "sample document")#Mock-extracts one document string.
+Where:** In the unavailable-model test.Why:** It lets processing reach vector insertion before failure.
+    monkeypatch.setattr(upload.embeddings, "chunk_text", lambda text: ["sample document"])#Mock-returns one document chunk.
+Where:** In the unavailable-model test.Why:** It provides predictable input to the mocked vector insertion.
+    monkeypatch.setattr(upload.vector_store, "add_chunks", unavailable_model)#Replaces vector insertion with the failing mock.
+Where:** In the unavailable-model test.Why:** It simulates model failure after extraction and chunking.
 
-    response = client.post(
-        "/upload/",
+    response = client.post(# Begins the upload request that will trigger model failure.Where:** In the unavailable-model test.Why:** It tests the complete upload route.
+        "/upload/",#Targets the upload endpoint.Where:** In `client.post()`.Why:** It exercises `/upload/` error handling.
         files={"file": ("resume.pdf", b"pdf fixture", "application/pdf")},
-    )
+    )#Sends an in-memory PDF-style filename and payload.Where:** In the multipart request.Why:** It reaches vector insertion where the mocked model failure occurs.
+    assert response.status_code == 503#Checks for HTTP 503.Where:** After the upload response.Why:** An unavailable local model is a temporary service issue.
+    assert "local embedding model" in response.json()["detail"]#Checks that the error identifies the embedding model.Where:** In the 503 response.Why:** It confirms that useful model-failure information reaches callers.
+    assert list(tmp_path.iterdir()) == []#Checks that the uploaded file was removed.
+Where:** After the response assertions.Why:** A failed upload must not leave a saved file behind.
 
-    assert response.status_code == 503
-    assert "local embedding model" in response.json()["detail"]
-    assert list(tmp_path.iterdir()) == []
 
-
-def test_ask_reports_unavailable_local_model(monkeypatch):
-    def unavailable_model(query, mode):
-        raise ModelUnavailableError(
+def test_ask_reports_unavailable_local_model(monkeypatch):#Defines an unavailable answer-model test.Where:** In `tests/test_api.py`.*Why:** It verifies `/ask` returns HTTP 503 when the language model cannot load.
+    def unavailable_model(query, mode):#**What:** Defines a mocked RAG function that raises `ModelUnavailableError`.Where:** Inside `test_ask_reports_unavailable_local_model()`.
+Why:** It simulates a model-loading failure in the `/ask` RAG call.
+        raise ModelUnavailableError(#Begins raising the unavailable-model exception.Where:** Inside `unavailable_model()`.Why:** It triggers `/ask`’s model-unavailability error handling.
             "Could not load local answer model. Check the model installation."
-        )
+        )#Supplies the simulated answer-model error.Where:** In `ModelUnavailableError`.Why:** It identifies failure of the local language-model service.
+    monkeypatch.setattr(rag, "query_documents", unavailable_model)#Replaces `rag.query_documents()` with the failing mock.Where:** In the answer-model test.*Why:** It ensures `/ask` encounters model failure without loading the real model.
 
-    monkeypatch.setattr(rag, "query_documents", unavailable_model)
+    response = client.post("/ask", json={"query": "What is AI?"})# Sends a POST request to `/ask`.Where:** After installing the mock.Why:** It tests `/ask` with a simulated unavailable answer model.
 
-    response = client.post("/ask", json={"query": "What is AI?"})
-
-    assert response.status_code == 503
-    assert "local answer model" in response.json()["detail"]
+    assert response.status_code == 503#Checks for HTTP 503.Where:** After the request.Why:** The answer model is unavailable, so the service should report temporary unavailability.
+    assert "local answer model" in response.json()["detail"]#Checks the model-failure message.
+Where:** In the 503 response.Why:** It confirms that callers receive an answer-model-specific error.
