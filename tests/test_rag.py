@@ -1,12 +1,13 @@
-from types import SimpleNamespace
+#contains unit tests for the RAG text-chunking, local model loading, and vector-search components. It uses controlled fake data and monkeypatching so tests run without downloading ML models or producing real embeddings.
 
-import pytest
+from types import SimpleNamespace#creates a lightweight fake module containing only `pipeline`.
 
-from app.services import embeddings, rag, vector_store
-from app.utils.config import ModelUnavailableError
+import pytest#pytest` provides test discovery, exceptions, parameterization, and monkeypatch fixtures.
 
+from app.services import embeddings, rag, vector_store#Imports the real `embeddings` and `vector_store` modules so their behavior can be tested or patched.
+from app.utils.config import ModelUnavailableError#allowing the test to verify that model-loading failures use the correct application exception.
 
-class WhitespaceTokenizer:
+class WhitespaceTokenizer:#Defines a test for splitting text while preserving context between adjacent chunks.
     def encode(self, text, add_special_tokens=False):
         return text.split()
 
