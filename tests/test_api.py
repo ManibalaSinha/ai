@@ -92,31 +92,33 @@ def test_upload_rejects_unreadable_pdf_and_removes_saved_file(monkeypatch, tmp_p
     )
 
     assert response.status_code == 400#Checks for HTTP 400.Where:** After the response.Why:** A malformed uploaded document is invalid client input.
-    assert response.json()["detail"] == "The uploaded PDF could not be read"
-    assert list(tmp_path.iterdir()) == []
+    assert response.json()["detail"] == "The uploaded PDF could not be read"#Checks the PDF error detail.Where:** In the 400 response.Why:** It verifies that the route exposes a useful parsing error.
+    assert list(tmp_path.iterdir()) == []#Checks that the temporary upload folder is empty.Where:** After error validation.Why:** The route should delete the saved file after processing fails.
 
 
-def test_upload_rejects_text_with_invalid_encoding_and_removes_saved_file(monkeypatch, tmp_path):
-    monkeypatch.setattr(upload, "UPLOAD_FOLDER", tmp_path)
+def test_upload_rejects_text_with_invalid_encoding_and_removes_saved_file(monkeypatch, tmp_path):#Defines an invalid-UTF-8 TXT test.
+Where:** In `tests/test_api.py`.Why:** It verifies decoding validation and cleanup.
+    monkeypatch.setattr(upload, "UPLOAD_FOLDER", tmp_path)# Redirects the upload folder to pytest temporary storage.Where:** In this upload test.Why:** It allows file-cleanup verification.
 
-    response = client.post(
-        "/upload/",
-        files={"file": ("broken.txt", b"\xff", "text/plain")},
+    response = client.post(#Begins the invalid-text upload request.Where:** Inside the invalid-encoding test.Why:** It submits a TXT file containing invalid UTF-8 bytes
+        "/upload/",#Targets `/upload/`.Where:** In `client.post()`.Why:** It exercises TXT extraction validation.
+        files={"file": ("broken.txt", b"\xff", "text/plain")},#Sends invalid UTF-8 byte `0xff` in a `.txt` file.Where:** In the multipart payload.Why:** It forces `UnicodeDecodeError` during extraction.
     )
 
-    assert response.status_code == 400
-    assert "UTF-8" in response.json()["detail"]
-    assert list(tmp_path.iterdir()) == []
+    assert response.status_code == 400#Checks for HTTP 400.Where:** After the response.Why:** Invalid text encoding is an invalid upload request.
+    assert "UTF-8" in response.json()["detail"]#**What:** Checks that the error explains the encoding requirement.Where:** In the 400 response.Why:** Callers should know to upload UTF-8 text.
+    assert list(tmp_path.iterdir()) == []#Checks that no file remains after failure.Where:** After the text-encoding assertions.*Why:** The route must remove saved uploads when ingestion fails.
 
 
-def test_upload_reports_unavailable_local_model_and_removes_saved_file(monkeypatch, tmp_path):
-    monkeypatch.setattr(upload, "UPLOAD_FOLDER", tmp_path)
+def test_upload_reports_unavailable_local_model_and_removes_saved_file(monkeypatch, tmp_path):#Defines an unavailable embedding-model test.Where:** In `tests/test_api.py`.Why:** It verifies HTTP 503 behavior and file cleanup.
+    monkeypatch.setattr(upload, "UPLOAD_FOLDER", tmp_path)#Redirects upload storage to temporary storage.Where:** In the model-unavailability test.Why:** It allows the test to verify cleanup after model failure.
 
-    def unavailable_model(chunks):
+    def unavailable_model(chunks):#**What:** Defines a mocked vector-store function.Where:** Inside the unavailable-model test.Why:** It simulates the embedding model becoming unavailable during ingestion.
         raise ModelUnavailableError(
             "Could not load local embedding model. Check the model installation."
-        )
+        )#Begins raising the unavailable-model exception.Where:** Inside `unavailable_model()`.Why:** It exercises upload error handling for local model failures.
 
+ 
     monkeypatch.setattr(upload.embeddings, "extract_text", lambda path: "sample document")
     monkeypatch.setattr(upload.embeddings, "chunk_text", lambda text: ["sample document"])
     monkeypatch.setattr(upload.vector_store, "add_chunks", unavailable_model)
