@@ -15,18 +15,18 @@ def _positive_int(name: str, default: int) -> int:#Defines a helper that reads a
 CHROMA_DB_PATH = Path(os.getenv("CHROMA_DB_PATH", "chroma_db"))# Creates a `Path` for the persistent ChromaDB database directory.
 Where:** Used by `app/services/vector_store.py`.Why:** It allows callers to override the storage location through `CHROMA_DB_PATH` or use `chroma_db` by default.
 RAG_TOP_K = _positive_int("RAG_TOP_K", 5)#Reads the number of document chunks to retrieve.Where:** Used by `vector_store.search_vector()` and `rag.query_documents()`.Why:** It defaults to five chunks and rejects non-positive values.
-RAG_MAX_INPUT_TOKENS = _positive_int("RAG_MAX_INPUT_TOKENS", 384)
-MAX_NEW_TOKENS = _positive_int("MAX_NEW_TOKENS", 128)
-CHUNK_SIZE = _positive_int("CHUNK_SIZE", 220)
-CHUNK_OVERLAP = int(os.getenv("CHUNK_OVERLAP", "40"))
-RAG_MIN_SIMILARITY = float(os.getenv("RAG_MIN_SIMILARITY", "0"))
-if CHUNK_OVERLAP < 0 or CHUNK_OVERLAP >= CHUNK_SIZE:
-    raise ValueError("CHUNK_OVERLAP must be between zero and CHUNK_SIZE - 1")
-if CHUNK_SIZE > 254:
-    raise ValueError("CHUNK_SIZE must be at most 254 tokens")
-if not -1 <= RAG_MIN_SIMILARITY <= 1:
-    raise ValueError("RAG_MIN_SIMILARITY must be between -1 and 1")
-if RAG_MAX_INPUT_TOKENS > 512:
-    raise ValueError("RAG_MAX_INPUT_TOKENS must not exceed the answer model's 512-token limit")
-if RAG_TOP_K > 100:
-    raise ValueError("RAG_TOP_K must not exceed 100")
+RAG_MAX_INPUT_TOKENS = _positive_int("RAG_MAX_INPUT_TOKENS", 384)#Reads the maximum token budget for a RAG prompt.Where:** Used by `rag.py` and `llm_service.py`.Why:** It limits prompt size and defaults to 384 tokens.
+MAX_NEW_TOKENS = _positive_int("MAX_NEW_TOKENS", 128)#Reads the maximum number of generated answer tokens.Where:** Used by `llm_service.py` in the text-generation pipeline.Why:** It prevents generated responses from becoming unlimited and defaults to 128 tokens.
+CHUNK_SIZE = _positive_int("CHUNK_SIZE", 220)#Reads the target document-chunk size in model tokens.Where:** Used by `embeddings.chunk_text()`.Why:** It controls how much document text is included in each embedding and defaults to 220 tokens.
+CHUNK_OVERLAP = int(os.getenv("CHUNK_OVERLAP", "40"))#**What:** Reads the number of overlapping tokens between adjacent document chunks.*Where:** Used by `embeddings.chunk_text()`.Why:** Overlap preserves context across chunk boundaries and defaults to 40 tokens.
+RAG_MIN_SIMILARITY = float(os.getenv("RAG_MIN_SIMILARITY", "0"))# Reads the minimum similarity score required for retrieved chunks.Where:** Used by `rag.query_documents()`.Why:** It filters weak matches and defaults to zero, meaning all cosine-similarity matches are initially allowed.
+if CHUNK_OVERLAP < 0 or CHUNK_OVERLAP >= CHUNK_SIZE:#Validates the relationship between overlap and chunk size.Where:** Immediately after chunk configuration constants are created.Why:** Overlap cannot be negative or as large as a full chunk.
+    raise ValueError("CHUNK_OVERLAP must be between zero and CHUNK_SIZE - 1")#Raises an error for invalid chunk overlap.Where:** When overlap is outside the valid range.Why:** It prevents chunking from stopping, moving backward, or losing expected progress.
+if CHUNK_SIZE > 254:#Checks that chunk size stays within the embedding model’s practical limit.Where:** In configuration startup validation.Why:** It reserves compatibility with the 256-token embedding limit, including model special-token behavior
+    raise ValueError("CHUNK_SIZE must be at most 254 tokens")#Raises an error for oversized chunks.Where:** When `CHUNK_SIZE` is greater than 254.Why:** It prevents chunk text from exceeding the embedding model’s supported token budget.
+if not -1 <= RAG_MIN_SIMILARITY <= 1:#Checks that similarity is within cosine-similarity range.Where:** In configuration startup validation.Why:** Cosine similarity values should be between `-1` and `1`.
+    raise ValueError("RAG_MIN_SIMILARITY must be between -1 and 1")#Raises an error for an invalid similarity threshold.Where:** When `RAG_MIN_SIMILARITY` is outside the valid range.Why:** It prevents nonsensical thresholds that could include or exclude every chunk
+if RAG_MAX_INPUT_TOKENS > 512:#Checks that the RAG prompt limit does not exceed the answer model limit.Where:** In configuration startup validation.Why:** The answer model in this application accepts at most 512 input tokens.
+    raise ValueError("RAG_MAX_INPUT_TOKENS must not exceed the answer model's 512-token limit")#Raises an error for an oversized RAG input budget.Where:** When `RAG_MAX_INPUT_TOKENS` exceeds 512.Why:** It prevents prompts that the configured answer model cannot process.
+if RAG_TOP_K > 100:#Checks that the retrieval result count is reasonably bounded.Where:** In configuration startup validation.Why:** It prevents searching or assembling an excessively large number of chunks
+    raise ValueError("RAG_TOP_K must not exceed 100")#Raises an error for an oversized retrieval count.Where:** When `RAG_TOP_K` is greater than 100.Why:** It protects memory, latency, and prompt construction from overly large retrieval settings.
