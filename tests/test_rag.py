@@ -80,14 +80,17 @@ def _set_vector_store(monkeypatch, tmp_path, embedding_map):#Defines the vector-
     monkeypatch.setattr(vector_store, "CHROMA_DB_PATH", tmp_path)#Begins replacing a vector-store attribute. | pytest monkeypatch fixture. | Resets global vector-store state without changing real modules permanently.
     monkeypatch.setattr(vector_store, "_client", None)#Simulates losing the current cached Chroma client.
     monkeypatch.setattr(vector_store, "_collection", None)#Simulates losing the cached collection reference
-    monkeypatch.setattr(
-        embeddings,
-        "embed_texts",
-        lambda texts: [embedding_map[text] for text in texts],
+    monkeypatch.setattr(#This replaces the single-text embedding function
+
+        embeddings,#Target module.           | Identifies embedding functions.
+        "embed_texts",#Function being replaced. | Replaces real batch embedding generation.
+        lambda texts: [embedding_map[text] for text in texts],#Defines fake function.     | Receives a list of texts.embedding_map[text] | Looks up a vector. | Returns a predefined embedding.          | for text in texts   | Iterates over input texts. | Produces one vector per text.
+
     )
-    monkeypatch.setattr(
-        embeddings,
-        "embed_text",
+    monkeypatch.setattr(#
+This replaces the single-text embedding function
+        embeddings,#Target module.             | Identifies embedding functions.
+        "embed_text",#`embed_text()` handles one text.Why? Vector search needs an embedding for the search question.
         lambda text: embedding_map[text],
     )
 
