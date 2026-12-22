@@ -82,26 +82,26 @@ def run(sizes: list[int], top_k: int) -> list[dict]:#Defines the benchmark runne
                 {
                     "documents": size,#Stores the corpus size. Where: Report dictionary. Why: Labels benchmark results by document count.
                     "queries": len(WORKLOADS),#Stores the query count. Where: Report dictionary. Why: Reports how many recall workloads were run.
-                    "top_k": top_k,
-                    "indexing_seconds": round(indexing_seconds, 3),
-                    "recall_at_k": round(hits / len(WORKLOADS), 3),
-                    "median_query_latency_ms": round(statistics.median(latencies_ms), 2),
-                    "p95_query_latency_ms": round(percentile95(latencies_ms), 2),
-                    "mean_retrieved_tokens": round(statistics.mean(retrieved_token_counts), 1),
+                    "top_k": top_k,# Stores the requested search-result count.Where:** In the report dictionary.*Why:** It identifies the retrieval configuration used.
+                    "indexing_seconds": round(indexing_seconds, 3),#Stores indexing duration rounded to three decimal places.Where:** In the report dictionary.Why:** It makes the output concise and readable.
+                    "recall_at_k": round(hits / len(WORKLOADS), 3),#Calculates and stores recall.Where:** In the report dictionary.Why:** It reports the fraction of known-answer documents successfully retrieved.
+ "median_query_latency_ms": round(statistics.median(latencies_ms), 2),#Calculates median query latency.Where:** In the report dictionary.Why:** It summarizes central latency behavior across the workloads
+                    "p95_query_latency_ms": round(percentile95(latencies_ms), 2),#**What:** Calculates and stores the benchmark’s p95-style latency.*Where:** In the report dictionary.Why:** It shows the slower end of retrieval latency.
+                    "mean_retrieved_tokens": round(statistics.mean(retrieved_token_counts), 1),#Calculates mean token volume of retrieved contexts.Where:** In the report dictionary.Why:** It shows how much text is typically retrieved per query.
                 }
             )
-    return reports
+    return reports#Returns all corpus benchmark reports.Where:** After the temporary-directory block.Why:** `main()` receives the complete benchmark results.
 
+def main():#Defines the command-line entry function.Where:** At module scope.Why:** It parses arguments and starts the benchmark.
+    parser = argparse.ArgumentParser(description=__doc__)#
+Creates an argument parser using the module docstring.Where:** Inside `main()`.*Why:** It provides help text describing the benchmark.
+    parser.add_argument("--sizes", nargs="+", type=int, default=[100, 1000])#Adds a multi-value corpus-size option.Where:** In the argument parser.Why:** It lets users benchmark custom corpus sizes and defaults to 100 and 1000 documents.
+    parser.add_argument("--top-k", type=int, default=5)# Adds the retrieval-result count option.Where:** In the argument parser.*Why:** It defaults to five retrieved chunks but permits custom values.
+    args = parser.parse_args()#Parses command-line arguments.Where:** After registering arguments.Why:** It converts user input into `args.sizes` and `args.top_k`.
+    if args.top_k <= 0 or any(size < len(WORKLOADS) for size in args.sizes):#Validates `top-k` and corpus sizes.Where:** Immediately after parsing arguments.Why:** Every workload needs a document in the corpus, and `top-k` must be positive.
+        parser.error("--top-k must be positive and each corpus must fit all workloads")#Stops execution with a usage error.Where:** Inside argument validation.Why:** It explains that invalid benchmark arguments were supplied.
+    print(json.dumps(run(args.sizes, args.top_k), indent=2))#Runs the benchmark and prints formatted JSON.Where:** At the end of `main()`.Why:** It provides machine-readable benchmark output.
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--sizes", nargs="+", type=int, default=[100, 1000])
-    parser.add_argument("--top-k", type=int, default=5)
-    args = parser.parse_args()
-    if args.top_k <= 0 or any(size < len(WORKLOADS) for size in args.sizes):
-        parser.error("--top-k must be positive and each corpus must fit all workloads")
-    print(json.dumps(run(args.sizes, args.top_k), indent=2))
-
-
-if __name__ == "__main__":
-    main()
+if __name__ == "__main__":#Checks whether the file is executed directly.Where:** At module scope.Why:** It prevents `main()` from running when the module is only imported.
+    main()#Calls the benchmark entry function.Where:** Inside the direct-execution guard.
+Why:** It starts argument parsing and benchmark execution.
