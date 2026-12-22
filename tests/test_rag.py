@@ -106,44 +106,48 @@ def test_chroma_search_ranks_cosine_similarity_and_persists(monkeypatch, tmp_pat
     assert len(ids) == 2
     assert all(isinstance(vector_id, str) for vector_id in ids)
     assert [chunk for chunk, _ in results] == ["first", "second"]
-    assert results[0][1] > results[1][1]
-    monkeypatch.setattr(vector_store, "_client", None)
-    monkeypatch.setattr(vector_store, "_collection", None)
-    assert vector_store.search_vector("question", top_k=2) == results
+    assert results[0][1] > results[1][1]#results[0] | First search result.             | [1] | Similarity score in that result.| results[1] | Second search result.            |Why? The first document should have a higher similarity score
+    monkeypatch.setattr(vector_store, "_client", None)#Simulates losing the current cached Chroma client.
+    monkeypatch.setattr(vector_store, "_collection", None)#Simulates losing the cached collection reference.
+    assert vector_store.search_vector("question", top_k=2) == results#Searches again after resetting the cached objects.Why? Checks that the database can be reopened and the previously stored results are still available.
+
+def test_vector_search_rejects_nonpositive_top_k():# | Defines test.| Test file.| Checks search input validation.
+    with pytest.raises(ValueError,#Expects ValueError.| Pytest. | Confirms invalid values are rejected 
+match="top_k"):#Checks error message.| Pytest.            | Ensures the message mentions the invalid parameter.
+        vector_store.search_vector("question",#Calls actual search function. | vector_store.py.   | Tests validation. Search query.                 | Function argument. | Provides a query.                                
+top_k=0)#Requests zero results.        | Function argument. | Tests invalid search configuration.|Why is zero invalid?`top_k` tells the system how many relevant documents to retrieve. Zero means no results, which this implementation is designed to reject.
 
 
-def test_vector_search_rejects_nonpositive_top_k():
-    with pytest.raises(ValueError, match="top_k"):
-        vector_store.search_vector("question", top_k=0)
-
-
-def test_rag_respects_context_budget_and_reports_usage(monkeypatch):
+def test_rag_respects_context_budget_and_reports_usage(monkeypatch):#Defines a test for RAG.
+* Receives the pytest monkeypatch fixture.
+* Checks context selection and usage reporting.
     monkeypatch.setattr(
-        vector_store,
-        "search_vector",
-        lambda query, top_k: [("relevant source", 0.9), ("another source", 0.8)],
+        vector_store,#vector_store| Target
+        "search_vector",#Function being replaced. | Avoids real database retrieval.
+        lambda query, top_k:#Fake search function.    | Accepts the expected arguments
+ [("relevant source", 0.9),#First fake result. | Represents a highly relevant document.
+ ("another source", 0.8)],#Second fake result. | Represents another relevant document. Why? We want to test RAG independently of Chroma.
+
     )
-    monkeypatch.setattr(rag, "count_tokens", lambda text: len(text.split()))
-    captured = {}
-
-    def fake_call(prompt):
-        captured["prompt"] = prompt
-        return "grounded answer", 12, 3
-
-    monkeypatch.setattr(rag, "call_llm_with_usage", fake_call)
-    monkeypatch.setattr(rag, "RAG_MAX_INPUT_TOKENS", 26)
-
-    result = rag.query_documents("what is relevant?")
-
-    assert "relevant source" in captured["prompt"]
-    assert result["answer"] == "grounded answer"
-    assert result["retrieved_chunks"] == 1
-    assert result["sources"] == ["relevant source"]
-    assert result["prompt_tokens"] == 12
-    assert result["completion_tokens"] == 3
+    monkeypatch.setattr(rag, "count_tokens", lambda text: len(text.split()))#* Replaces the real token counter.* Splits the text into words.* Counts the words.Why? Makes token counting predictable without a tokenizer model.
+    captured = {}#Creates an empty dictionary.Why? Stores the prompt sent to the fake LLM so the test can inspect it later.
+    def fake_call(prompt):#Defines fake LLM function.  | Replaces real generation.
+        captured["prompt"] = prompt#Saves the generated prompt. | Allows prompt inspection
+        return "grounded answer", 12, 3#
+Fake answer.| Represents LLM output.| 12| Prompt token count.| Simulates input usage.| 3| Completion token count.     | Simulates output usage.   |The function returns a tuple of three values
+    monkeypatch.setattr(rag, "call_llm_with_usage", fake_call)#Why? Prevents real model generation while testing the actual RAG orchestration.
+    monkeypatch.setattr(rag, "RAG_MAX_INPUT_TOKENS", 26)#Replaces the maximum input token budget with 26.Why? Creates a controlled budget for the test.
+    result = rag.query_documents("what is relevant?")#* Calls the real RAG function.* Supplies a question.* Stores the response in `result`.
+    assert "relevant source" in captured["prompt"]#Verifies that the retrieved relevant source is included in the LLM prompt.
+    assert result["answer"] == "grounded answer"#Checks that RAG returns the fake LLM answer.
+    assert result["retrieved_chunks"] == 1#Checks that only one chunk was included in the final context.
+    assert result["sources"] == ["relevant source"]#Checks that the returned source list contains only the selected document.
+    assert result["prompt_tokens"] == 12#Checks that prompt usage is reported correctly.
+    assert result["completion_tokens"] == 3#Checks that generated-output usage is reported correctly.
 
 
-def test_direct_mode_skips_retrieval(monkeypatch):
+def test_direct_mode_skips_retrieval(monkeypatch):#Defines a test to ensure direct mode bypasses document retrieval.
+
     monkeypatch.setattr(
         vector_store,#Target module.             | Identifies retrieval component.
         "search_vector",#Function replaced.         | Controls the search result.
