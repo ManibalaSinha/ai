@@ -35,38 +35,35 @@ def add_chunks(chunks: List[str]) ->List[str]:#Defines the function that embeds 
     if not np.all(np.isfinite(new_vectors)):#Checks that every embedding value is finite.Where:** After shape validation.Why:** NaN or infinite values cannot reliably support vector search.
         raise ValueError("Embeddings must contain only finite values")#Raises an error for non-finite embedding values.Where:** When the finite-value check fails.Why:** It prevents corrupt numerical vectors from entering the database.
     if np.any(np.linalg.norm(new_vectors, axis=1) == 0):#Calculates each embedding’s norm and checks for zero vectors.Where:** After finite-value validation.Why:** Zero vectors cannot represent meaningful similarity.
-        raise ValueError("Embeddings must have a non-zero norm")
-    ids = [uuid4().hex for _ in chunks]
-    with _lock:
-        _get_collection().add(
-            ids=ids,
-            documents=chunks,
-            embeddings=new_vectors.tolist(),
+        raise ValueError("Embeddings must have a non-zero norm")#Raises an error for zero-vector embeddings.Where:** When a zero norm is found.Why:** Cosine search requires vectors with measurable magnitude.
+    ids = [uuid4().hex for _ in chunks]#Generates one hexadecimal UUID for each document chunk.Where:** Before database insertion.Why:** ChromaDB requires unique IDs for stored records.
+    with _lock:#Acquires the thread lock.Where:** Around collection retrieval and insertion.Why:** It protects the shared collection during concurrent writes.
+        _get_collection().add(#Retrieves the collection and begins adding records.Where:** Inside the lock.Why:** It inserts the document text and vectors into persistent storage.
+            ids=ids,#Supplies the generated UUID values.Where:** In the ChromaDB `add()` call.Why:** They uniquely identify each inserted chunk.
+            documents=chunks,#Supplies the original chunk text.Where:** In the ChromaDB `add()` call.Why:** ChromaDB returns this text during search results.
+            embeddings=new_vectors.tolist(),#Supplies vector values in Python-list format.Where:** In the ChromaDB `add()` call.Why:** ChromaDB accepts embeddings as nested lists.
         )
-    return ids
+    return ids#Returns the UUIDs assigned to inserted chunks.Where:** At the end of `add_chunks()`.Why:** Upload responses can report which vector records were added.
 
-
-def search_vector(query: str, top_k: int = RAG_TOP_K) -> List[Tuple[str, float]]:
-    if top_k <= 0:
-        raise ValueError("top_k must be greater than zero")
-    query_vector = np.asarray(embeddings.embed_text(query), dtype=np.float32)
-    if query_vector.ndim != 1 or query_vector.shape[0] == 0:
-        raise ValueError("Query embedding must be a non-empty vector")
-    if not np.all(np.isfinite(query_vector)):
-        raise ValueError("Query embedding must contain only finite values")
-    if np.linalg.norm(query_vector) == 0:
-        raise ValueError("Query embedding must have a non-zero norm")
-
-    with _lock:
-        collection = _get_collection()
-        collection_size = collection.count()
-        if collection_size == 0:
-            return []
-        results = collection.query(
-            query_embeddings=[query_vector.tolist()],
-            n_results=min(top_k, collection_size),
-            include=["documents", "distances"],
+def search_vector(query: str, top_k: int = RAG_TOP_K) -> List[Tuple[str, float]]:#Defines the function that finds document chunks similar to a query.Where:** Called by `rag.query_documents()`.Why:** It converts the query to a vector and retrieves relevant document text.
+    if top_k <= 0:#Validates that the requested result count is positive.Where:** At the start of `search_vector()`.Why:** ChromaDB cannot perform a valid search with zero or negative results.
+        raise ValueError("top_k must be greater than zero")#Raises an error for invalid `top_k`.Where:** When the validation check fails.Why:** It provides a clear configuration or caller error.
+    query_vector = np.asarray(embeddings.embed_text(query), dtype=np.float32)#Embeds the query and converts it to a NumPy float32 array.Where:** Before collection search.Why:** ChromaDB requires the query vector in its expected numerical format
+    if query_vector.ndim != 1 or query_vector.shape[0] == 0:#Checks that the query embedding is a non-empty one-dimensional vector.Where:** Immediately after embedding generation.Why:** ChromaDB expects a single query vector, not a matrix or empty vector.
+        raise ValueError("Query embedding must be a non-empty vector")#Raises an error for malformed query embeddings.Where:** Inside query-vector validation.Why:** It prevents an invalid query vector from reaching ChromaDB.
+    if not np.all(np.isfinite(query_vector)):#Checks that all query-vector values are finite.Where:** After shape validation.Why:** Search cannot safely use NaN or infinite values.
+        raise ValueError("Query embedding must contain only finite values")#Raises an error for non-finite query values.Where:** When the finite-value check fails.Why:** It prevents invalid numerical input.
+    if np.linalg.norm(query_vector) == 0:#Checks whether the query vector has zero magnitude.Where:** After finite-value validation.Why:** A zero vector cannot represent a meaningful search query.
+        raise ValueError("Query embedding must have a non-zero norm")# Raises an error for a zero query vector.Where:** When the zero-norm check fails.Why:** It prevents invalid cosine similarity behavior.
+    with _lock:#Acquires the thread lock.Where:** Around collection retrieval and querying.Why:** It protects the shared collection during concurrent reads.
+        collection = _get_collection()#Retrieves or initializes the ChromaDB collection.Where:** Inside the search lock.Why:** It ensures a valid collection exists before searching.
+        collection_size = collection.count()#Gets the number of stored document chunks.Where:** Before constructing the ChromaDB query.Why:** ChromaDB should not be asked for more results than the collection contains.
+        if collection_size == 0:#Checks whether the collection contains any documents.Where:** Immediately after `count()`.Why:** Searching an empty collection would add no useful result.
+            return []#Returns an empty search-result list.Where:** When no document chunks are stored.Why:** It tells the RAG service that no documents are available.
+        results = collection.query(#Starts a nearest-neighbor query against the collection.Where:** When the collection contains records.Why:** It finds document chunks whose vectors are closest to the query vector.
+            query_embeddings=[query_vector.tolist()],#Supplies the query vector in list format.Where:** In`collection.query()`.Why:** ChromaDB expects embedded query vectors as a list of vectors. n_results=min(top_k,collection_size),#Requests at most `top_k` results without exceeding the collection size.Where:** In `collection.query()`.Why:** It prevents ChromaDB from failing due to an oversized result count.
+            include=["documents", "distances"],#Requests document text and similarity distance values.Where:** In `collection.query()`.Why:** The RAG service needs both the chunk text and relevance score.
         )
-    documents = results["documents"][0]
-    distances = results["distances"][0]
-    return [(document, float(1 - distance)) for document, distance in zip(documents, distances)]
+    documents = results["documents"][0]#Extracts the matching document texts for the query.Where:** After the ChromaDB query.Why:** ChromaDB returns document lists grouped by query.
+    distances = results["distances"][0]#Extracts the corresponding distance values.Where:** After the ChromaDB query.Why:** These values are converted into similarity scores.
+    return [(document, float(1 - distance)) for document, distance in zip(documents, distances)]#**What:** Converts cosine distances into approximate similarity scores and pairs them with documents.Where:** At the end of `search_vector()`.Why:** ChromaDB cosine distance is `1 - similarity`, so subtracting it from `1` provides a similarity score.
