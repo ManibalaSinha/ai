@@ -152,17 +152,20 @@ def test_direct_mode_skips_retrieval(monkeypatch):
     monkeypatch.setattr(#Replaces vector search.    | Avoids a real database
         rag,
         "call_llm_with_usage",
-        lambda prompt: ("direct answer", 8, 2),
-    )
+        lambda prompt: ("direct answer", 8, 2),#Returns:Answer: `direct answer` Prompt tokens: `8`,Completion tokens: `2`
 
-    result = rag.query_documents("general question", mode="direct")
-
-    assert result["answer"] == "direct answer"
-    assert result["sources"] == []
-    assert result["retrieved_chunks"] == 0
+    )#Replaces actual LLM generation with a fake response.
 
 
-def test_rag_rejects_irrelevant_retrieval(monkeypatch):
+
+    result = rag.query_documents("general question", mode="direct")#Calls the actual RAG function with direct mode enabled.
+
+    assert result["answer"] == "direct answer"#Correct direct answer. | Confirms generation works.
+    assert result["sources"] == []#Empty source list.| No documents were retrieved.
+    assert result["retrieved_chunks"] == 0#Zero.| Confirms retrieval was skipped.
+
+
+def test_rag_rejects_irrelevant_retrieval(monkeypatch):#Defines a test for irrelevant search results.
     monkeypatch.setattr(vector_store, "search_vector", lambda *args, **kwargs: [("noise", -0.5)])
     monkeypatch.setattr(rag, "RAG_MIN_SIMILARITY", 0)
 
