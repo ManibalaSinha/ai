@@ -15,61 +15,58 @@ class WhitespaceTokenizer:#Defines a test for splitting text while preserving co
         return " ".join(tokens)
 
 
-def test_chunk_text_overlaps_adjacent_chunks(monkeypatch):
+def test_chunk_text_overlaps_adjacent_chunks(monkeypatch):#Defines a chunk-overlap test. | Test module. | Verifies that neighboring chunks share expected text at their boundaries.
     monkeypatch.setattr(
         embeddings,
         "_load_model",
         lambda: (None, WhitespaceTokenizer(), None),
     )
 
-    chunks = embeddings.chunk_text(
-        "alpha bravo charlie delta echo foxtrot golf",
-        chunk_size=4,
+    chunks = embeddings.chunk_text(#Calls the real chunking function and stores its result in `chunks`. | `app/services/embeddings.py`. | Produces the data that the assertion later validates.
+        "alpha bravo charlie delta echo foxtrot golf",#Supplies seven input words. | First argument to `chunk_text()`. | Provides a simple, predictable text example. |
+
+        chunk_size=4,#Sets the chunk length to four words. | Chunking function configuration. | Creates the first chunk: `alpha bravo charlie delta`.
         overlap=1,
-    )
+    )#Sets the overlap to one word. | Chunking function configuration. | Makes the next chunk start with `delta`, preserving boundary context.
 
-    assert chunks == [
-        "alpha bravo charlie delta",
+    assert chunks == [#Starts the exact-result assertion. | Test module. | Ensures chunking does not produce missing, extra, or wrongly overlapped chunks.
+        "alpha bravo charlie delta",#Defines the expected first chunk. | Expected result list. | Confirms the first four words are preserved
         "delta echo foxtrot golf",
-    ]
+    ]#Defines the expected second chunk. | Expected result list. | Confirms the overlap and second-word window are correct.
 
-
-@pytest.mark.parametrize(
-    ("chunk_size", "overlap"),
-    [(0, 0), (5, -1), (5, 5)],
+@pytest.mark.parametrize(#Registers a pytest parameterized test. | Applied to `test_chunk_text_rejects_invalid_sizes`. | Runs the test once for every invalid configuration in the list.
+    ("chunk_size", "overlap"),#Names the two test parameters. | Parameter declaration. | Maps values into the function arguments with the same names.
+    [(0, 0), (5, -1), (5, 5)],#Provides invalid parameter combinations. | Parameterized test data. | Tests zero chunk size, negative overlap, and overlap equal to chunk size
 )
-def test_chunk_text_rejects_invalid_sizes(chunk_size, overlap):
-    with pytest.raises(ValueError):
-        embeddings.chunk_text("some words", chunk_size=chunk_size, overlap=overlap)
+def test_chunk_text_rejects_invalid_sizes(chunk_size, overlap):#Defines the invalid-size test and accepts parameter values. | Test module. | Verifies that invalid chunk configurations fail rather than produce broken chunks.
+    with pytest.raises(ValueError):#Starts an assertion that the following code must raise `ValueError`. | Test context manager. | Confirms an invalid configuration is handled through normal Python validation.
+        embeddings.chunk_text("some words", chunk_size=chunk_size, overlap=overlap)#Calls chunking with the invalid parameter pair. | Real `embeddings.chunk_text()` function. | Verifies that invalid arguments trigger the exception expected by the test
 
-
-def test_local_answer_generator_returns_generated_text(monkeypatch):
-    from app.services import llm_service
+def test_local_answer_generator_returns_generated_text(monkeypatch):#Defines the answer-generation test. | Receives pytest’s `monkeypatch` fixture. | Tests response processing without downloading or loading a real LLM.
+    from app.services import llm_service#Imports the local LLM module inside the test. | `app/services/llm_service.py`. | Keeps this dependency local and makes monkeypatching straightforward.
 
     class FakeTokenizer:
         def encode(self, text, **kwargs):
             return text.split()
 
-    class FakeGenerator:
+    class FakeGenerator:#Creates a stand-in for the Hugging Face pipeline. | Inside the test. | Simulates only the generation behavior needed by `call_llm()`.
         tokenizer = FakeTokenizer()
 
-        def __call__(self, prompt, **kwargs):
-            assert prompt == "Answer from context"
-            assert kwargs == {"max_new_tokens": 128, "truncation": False}
-            return [{"generated_text": "  A local answer.  "}]
+        def __call__(self, prompt, **kwargs):#Implements the callable behavior of the fake generator. | Fake object. | Allows `llm_service.call_llm()` to call it as a pipeline function.
+            assert prompt == "Answer from context"#Checks the prompt passed by `call_llm()`. | Inside the fake generator. | Ensures the caller sends the expected prompt unchanged.
+            assert kwargs == {"max_new_tokens": 128, "truncation": False}#
+Checks the generation options. | Inside the fake generator. | Confirms token limits and truncation settings remain correct.
+            return [{"generated_text": "  A local answer.  "}]#Returns the model-like response structure with extra whitespace. | Fake generator return value. | Tests extraction and whitespace trimming separately from model generation.
 
-    monkeypatch.setattr(llm_service, "_generator", FakeGenerator())
+    monkeypatch.setattr(llm_service, "_generator", FakeGenerator())#Replaces `_generator` with the fake callable. | In-memory test state. | Prevents `call_llm()` from loading the real local model.
 
-    assert llm_service.call_llm("Answer from context") == "A local answer."
+    assert llm_service.call_llm("Answer from context") == "A local answer."#Calls the real wrapper and checks its processed output. | `llm_service.call_llm()`. | Verifies that the wrapper extracts and trims `generated_text
 
-
-def test_local_answer_generator_reports_removed_pipeline_task(monkeypatch):
-    from app.services import llm_service
-
-    def removed_task(task, model):
-        raise KeyError("task removed")
-
-    monkeypatch.setitem(
+def test_local_answer_generator_reports_removed_pipeline_task(monkeypatch):#Defines a test for an unavailable Transformers pipeline task. | Test module. | Ensures a low-level model-loading failure becomes an application error.
+    from app.services import llm_service#Imports the LLM module. | `app/services/llm_service.py`. | Gives the test access to `_load_generator()`.
+    def removed_task(task, model):#Defines a fake pipeline-loading function. | Inside the test. | Simulates Transformers rejecting a requested pipeline task or model.
+        raise KeyError("task removed")#Raises a representative pipeline failure. | Fake `pipeline` function. | Exercises `llm_service` error handling for `KeyError`.
+    monkeypatch.setitem(#Starts temporary insertion into `sys.modules`. | pytest monkeypatch fixture. | Replaces the imported module only for this test.
         __import__("sys").modules,
         "transformers",
         SimpleNamespace(pipeline=removed_task),
