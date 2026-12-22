@@ -67,18 +67,16 @@ def test_local_answer_generator_reports_removed_pipeline_task(monkeypatch):#Defi
     def removed_task(task, model):#Defines a fake pipeline-loading function. | Inside the test. | Simulates Transformers rejecting a requested pipeline task or model.
         raise KeyError("task removed")#Raises a representative pipeline failure. | Fake `pipeline` function. | Exercises `llm_service` error handling for `KeyError`.
     monkeypatch.setitem(#Starts temporary insertion into `sys.modules`. | pytest monkeypatch fixture. | Replaces the imported module only for this test.
-        __import__("sys").modules,
-        "transformers",
-        SimpleNamespace(pipeline=removed_task),
+        __import__("sys").modules,#Identifies Python’s module registry as the target. | System module dictionary. | Allows the test to replace `transformers` as if it were imported.
+        "transformers",#Names the module to replace. | Module registry key. | `_load_generator()` performs `from transformers import pipeline` from this entry.
+        SimpleNamespace(pipeline=removed_task),#| Creates a fake module-like object exposing `pipeline`. | Temporary `transformers` replacement. | Its `pipeline` function raises `KeyError`, simulating the removed task.
     )
-    monkeypatch.setattr(llm_service, "_generator", None)
+    monkeypatch.setattr(llm_service, "_generator", None)#Resets the cached local generator. | `llm_service` module state. | Forces `_load_generator()` to attempt loading again. 
+    with pytest.raises(ModelUnavailableError, match="Could not load local answer model"):#Requires `_load_generator()` to raise `ModelUnavailableError` with matching text. | Test context manager. | Verifies low-level model errors are converted into an informative application exception.
+        llm_service._load_generator()#Calls the real model-loading function. | `app/services/llm_service.py`. | Triggers `_load_generator()`’s exception-handling branch for verification.
 
-    with pytest.raises(ModelUnavailableError, match="Could not load local answer model"):
-        llm_service._load_generator()
-
-
-def _set_vector_store(monkeypatch, tmp_path, embedding_map):
-    monkeypatch.setattr(vector_store, "CHROMA_DB_PATH", tmp_path)
+def _set_vector_store(monkeypatch, tmp_path, embedding_map):#Defines the vector-ranking and cache test. | Test module. | Verifies ranking, determinism, and normalized-matrix reuse.
+    monkeypatch.setattr(vector_store, "CHROMA_DB_PATH", tmp_path)#Begins replacing a vector-store attribute. | pytest monkeypatch fixture. | Resets global vector-store state without changing real modules permanently.
     monkeypatch.setattr(vector_store, "_client", None)
     monkeypatch.setattr(vector_store, "_collection", None)
     monkeypatch.setattr(
