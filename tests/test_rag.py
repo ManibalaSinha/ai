@@ -7,19 +7,20 @@ import pytest#pytest` provides test discovery, exceptions, parameterization, and
 from app.services import embeddings, rag, vector_store#Imports the real `embeddings` and `vector_store` modules so their behavior can be tested or patched.
 from app.utils.config import ModelUnavailableError#allowing the test to verify that model-loading failures use the correct application exception.
 
-class WhitespaceTokenizer:#Defines a test for splitting text while preserving context between adjacent chunks.
-    def encode(self, text, add_special_tokens=False):
-        return text.split()
+class WhitespaceTokenizer:#Defines a fake tokenizer class. | Test file. | Avoids downloading a real tokenizer.
+    def encode(self, text, add_special_tokens=False):#Defines a method to convert text into tokens. | Inside the class. | Simulates tokenization.      
 
-    def decode(self, tokens, **kwargs):
-        return " ".join(tokens)
+        return text.split()#Splits text at whitespace. | Inside encode().  | Makes each word one predictable token.
 
+    def decode(self, tokens, **kwargs):#Defines a method to convert tokens back into text. | Inside the class. | Simulates decoding.
+        return " ".join(tokens)#Joins tokens using spaces. | Inside decode(). | Reconstructs readable text.
 
 def test_chunk_text_overlaps_adjacent_chunks(monkeypatch):#Defines a chunk-overlap test. | Test module. | Verifies that neighboring chunks share expected text at their boundaries.
     monkeypatch.setattr(
-        embeddings,
-        "_load_model",
-        lambda: (None, WhitespaceTokenizer(), None),
+        embeddings,#Replaces an attribute temporarily.  | Pytest. | Prevents real model loading.| embeddings| Target module.
+        "_load_model",#| "_load_model"         | Attribute being replaced.
+        lambda: (None, WhitespaceTokenizer(), None),#| lambda:| Defines a small anonymous function. | Python.| Provides a fake return value. 
+| None | First returned value.
     )
 
     chunks = embeddings.chunk_text(#Calls the real chunking function and stores its result in `chunks`. | `app/services/embeddings.py`. | Produces the data that the assertion later validates.
