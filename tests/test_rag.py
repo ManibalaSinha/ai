@@ -145,11 +145,11 @@ def test_rag_respects_context_budget_and_reports_usage(monkeypatch):
 
 def test_direct_mode_skips_retrieval(monkeypatch):
     monkeypatch.setattr(
-        vector_store,
-        "search_vector",
-        lambda *args, **kwargs: pytest.fail("direct mode must not retrieve"),
-    )
-    monkeypatch.setattr(
+        vector_store,#Target module.             | Identifies retrieval component.
+        "search_vector",#Function replaced.         | Controls the search result.
+        lambda *args, **kwargs:#Fake search function. | Accepts search arguments pytest.fail("direct mode must not retrieve"),
+    )#
+    monkeypatch.setattr(#Replaces vector search.    | Avoids a real database
         rag,
         "call_llm_with_usage",
         lambda prompt: ("direct answer", 8, 2),
@@ -166,5 +166,6 @@ def test_rag_rejects_irrelevant_retrieval(monkeypatch):
     monkeypatch.setattr(vector_store, "search_vector", lambda *args, **kwargs: [("noise", -0.5)])
     monkeypatch.setattr(rag, "RAG_MIN_SIMILARITY", 0)
 
-    with pytest.raises(rag.NoDocumentsError, match="relevant enough"):
-        rag.query_documents("question")
+    with pytest.raises(rag.NoDocumentsError, match="relevant enough"):#Expects an exception.| Checks error handling. Expected custom exception. | Indicates no suitable documents were found. | Checks the error message.  | Confirms the correct failure explanation.
+        rag.query_documents("question")#
+Calls actual RAG function. | Exercises retrieval filtering.Supplies user question.    | Starts the retrieval process. 
