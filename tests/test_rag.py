@@ -78,8 +78,8 @@ def test_local_answer_generator_reports_removed_pipeline_task(monkeypatch):#Defi
 
 def _set_vector_store(monkeypatch, tmp_path, embedding_map):#Defines the vector-ranking and cache test. | Test module. | Verifies ranking, determinism, and normalized-matrix reuse.
     monkeypatch.setattr(vector_store, "CHROMA_DB_PATH", tmp_path)#Begins replacing a vector-store attribute. | pytest monkeypatch fixture. | Resets global vector-store state without changing real modules permanently.
-    monkeypatch.setattr(vector_store, "_client", None)
-    monkeypatch.setattr(vector_store, "_collection", None)
+    monkeypatch.setattr(vector_store, "_client", None)#Simulates losing the current cached Chroma client.
+    monkeypatch.setattr(vector_store, "_collection", None)#Simulates losing the cached collection reference
     monkeypatch.setattr(
         embeddings,
         "embed_texts",
