@@ -92,11 +92,11 @@ def _set_vector_store(monkeypatch, tmp_path, embedding_map):#Defines the vector-
     )
 
 
-def test_chroma_search_ranks_cosine_similarity_and_persists(monkeypatch, tmp_path):
-    embedding_map = {
-        "first": [1.0, 0.0],
-        "second": [0.0, 1.0],
-        "question": [0.8, 0.2],
+def test_chroma_search_ranks_cosine_similarity_and_persists(monkeypatch, tmp_path):#Defines vector-search test. | Test file. | Tests Chroma database behavior.| monkeypatch | Pytest fixture. | Replaces embedding and database settings.| tmp_path| Pytest fixture. | Isolates database storage.      
+    embedding_map = {#Create fake embeddings
+        "first": [1.0, 0.0],#First document direction
+        "second": [0.0, 1.0],#Second document direction.
+        "question": [0.8, 0.2],#Search-query direction.|Why? Fake vectors make the ranking predictable without generating real ML embeddings.
     }
     _set_vector_store(monkeypatch, tmp_path, embedding_map)
 
