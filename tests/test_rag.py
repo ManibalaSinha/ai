@@ -46,9 +46,9 @@ def test_chunk_text_rejects_invalid_sizes(chunk_size, overlap):#Defines the inva
 def test_local_answer_generator_returns_generated_text(monkeypatch):#Defines the answer-generation test. | Receives pytest’s `monkeypatch` fixture. | Tests response processing without downloading or loading a real LLM.
     from app.services import llm_service#Imports the local LLM module inside the test. | `app/services/llm_service.py`. | Keeps this dependency local and makes monkeypatching straightforward.
 
-    class FakeTokenizer:
-        def encode(self, text, **kwargs):
-            return text.split()
+    class FakeTokenizer:#creates a fake tokenizer.
+        def encode(self, text, **kwargs):#simulates converting text to tokens.**kwargs`: accepts additional keyword arguments without needing to use them.
+            return text.split()#separates words.Why? test does not need a real tokenizer.
 
     class FakeGenerator:#Creates a stand-in for the Hugging Face pipeline. | Inside the test. | Simulates only the generation behavior needed by `call_llm()`.
         tokenizer = FakeTokenizer()
