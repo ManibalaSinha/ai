@@ -101,14 +101,14 @@ def test_chroma_search_ranks_cosine_similarity_and_persists(monkeypatch, tmp_pat
         "second": [0.0, 1.0],#Second document direction.
         "question": [0.8, 0.2],#Search-query direction.|Why? Fake vectors make the ranking predictable without generating real ML embeddings.
     }
-    _set_vector_store(monkeypatch, tmp_path, embedding_map)
+    _set_vector_store(monkeypatch, tmp_path, embedding_map)#Calls the helper function from Section 8.It resets the test database and replaces embedding functions.
+    ids = vector_store.add_chunks(["first", "second"])#| ids =| Stores returned identifiers.| Allows us to verify storage. vector_store.add_chunks() | Calls real application function. | Tests inserting chunks into Chroma.| ["first", "second"]| Supplies two text chunks.| Provides test documents.
+    results = vector_store.search_vector("question", top_k=2)#`search_vector()` searches the database.* `"question"` is the query.* `top_k=2` requests the two most relevant results.* `results` stores the returned documents and similarity scores.
+    assert len(ids) == 2#Verifies that two identifiers were returned.
 
-    ids = vector_store.add_chunks(["first", "second"])
-    results = vector_store.search_vector("question", top_k=2)
-
-    assert len(ids) == 2
-    assert all(isinstance(vector_id, str) for vector_id in ids)
-    assert [chunk for chunk, _ in results] == ["first", "second"]
+    assert all(isinstance(vector_id, str) for vector_id in ids)#`all()` checks every element.* `isinstance()` checks an object's type.* `vector_id` represents each ID.* `str` means string.Why? Ensures all returned vector IDs are strings.
+    assert [chunk for chunk, _ in results] == ["first", "second"]#list comprehension.
+* `for chunk, _ in results`: loops through results.* `chunk`: gets the document text.* `_`: ignores the similarity score for this particular assertion.* The resulting list is compared with the expected order.Why? Checks that the first document is ranked ahead of the second.
     assert results[0][1] > results[1][1]#results[0] | First search result.             | [1] | Similarity score in that result.| results[1] | Second search result.            |Why? The first document should have a higher similarity score
     monkeypatch.setattr(vector_store, "_client", None)#Simulates losing the current cached Chroma client.
     monkeypatch.setattr(vector_store, "_collection", None)#Simulates losing the cached collection reference.
