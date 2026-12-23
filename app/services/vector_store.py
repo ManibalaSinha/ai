@@ -16,10 +16,8 @@ def _get_collection():#Defines a function that returns the ChromaDB collection.W
     global _client, _collection#Allows the function to update the module-level client and collection variables.Where:** Inside `_get_collection()`.Why:** The initialized objects must be reused across function calls.
     with _lock:#Acquires the thread lock.Where:** Around collection initialization.Why:** It prevents simultaneous threads from creating duplicate clients or collections.
         if _collection is None:#Checks whether the collection has already been initialized.Where:** Inside `_get_collection()`.Why:** It avoids reopening ChromaDB and recreating the collection.
-            _client = chromadb.PersistentClient(path=str(CHROMA_DB_PATH))#Creates a persistent ChromaDB client.
-Where:** Inside the collection initialization block.Why:** It loads or creates database files at `CHROMA_DB_PATH`.
-            _collection = _client.get_or_create_collection(#Begins getting or creating the document collection.
-Where:** Inside `_get_collection()`.Why:** It ensures the same named collection is reused between application runs.
+            _client = chromadb.PersistentClient(path=str(CHROMA_DB_PATH))#Creates a persistent ChromaDB client.Where:** Inside the collection initialization block.Why:** It loads or creates database files at `CHROMA_DB_PATH`.
+            _collection = _client.get_or_create_collection(#Begins getting or creating the document collection.Where:** Inside `_get_collection()`.Why:** It ensures the same named collection is reused between application runs.
                 name="document_chunks_cosine_v1",#Specifies the collection name.Where:** In `get_or_create_collection()`.Why:** The fixed name identifies the stored document-chunk collection.
                 metadata={"hnsw:space": "cosine"},#Configures cosine similarity for collection vectors.Where:** In `get_or_create_collection()`.Why:** Cosine. similarity ranks document chunks by vector direction.
             )
@@ -66,4 +64,4 @@ def search_vector(query: str, top_k: int = RAG_TOP_K) -> List[Tuple[str, float]]
         )
     documents = results["documents"][0]#Extracts the matching document texts for the query.Where:** After the ChromaDB query.Why:** ChromaDB returns document lists grouped by query.
     distances = results["distances"][0]#Extracts the corresponding distance values.Where:** After the ChromaDB query.Why:** These values are converted into similarity scores.
-    return [(document, float(1 - distance)) for document, distance in zip(documents, distances)]#**What:** Converts cosine distances into approximate similarity scores and pairs them with documents.Where:** At the end of `search_vector()`.Why:** ChromaDB cosine distance is `1 - similarity`, so subtracting it from `1` provides a similarity score.
+    return [(document, float(1 - distance)) for document, distance in zip(documents, distances)]#Converts cosine distances into approximate similarity scores and pairs them with documents.Where:** At the end of `search_vector()`.Why:** ChromaDB cosine distance is `1 - similarity`, so subtracting it from `1` provides a similarity score.
