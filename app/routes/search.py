@@ -15,9 +15,8 @@ def _run_query(query: str, mode: str) -> rag.QueryResult:#Defines an internal he
     try:#Begins exception-handling protection around the RAG call.Where:** Inside `_run_query()`.*Why:** It converts domain-specific RAG exceptions into HTTP exceptions.
         return rag.query_documents(query, mode)#Calls the RAG service with the submitted query and selected mode.*Where:** The call is made inside `_run_query()`.*Why:** It retrieves relevant documents or a direct answer and returns the complete query result.
     except rag.NoDocumentsError as exc:#Handles the exception raised when no documents exist or no relevant documents are found.Where:** Immediately after the RAG call inside `_run_query()`.Why:** It distinguishes missing document data from a general server failure
-        raise HTTPException(status_code=404, detail=str(exc)) from exc#
-    except (Raises an HTTP `404` response containing the original error message.Where:** Returned to the caller of `search()` or `ask()`.Why:** `404` communicates that required document data could not be found
-, embeddings.EmbeddingInputTooLongError) as exc:#Handles prompt and embedding input-length exceptions together.*Where:** Inside `_run_query()`.*Why:** Both cases mean that the caller supplied an invalidly long query or prompt
+        raise HTTPException(status_code=404, detail=str(exc)) from exc# Raises an HTTP `404` response containing the original error message.Where:** Returned to the caller of `search()` or `ask()`.Why:** `404` communicates that required document data could not be found
+    except (rag.PromptTooLongError, embeddings.EmbeddingInputTooLongError) as exc:#Handles prompt and embedding input-length exceptions together.*Where:** Inside `_run_query()`.*Why:** Both cases mean that the caller supplied an invalidly long query or prompt
         raise HTTPException(status_code=422, detail=str(exc)) from exc#Raises an HTTP `422` response with the input-length error.Where:** Returned to the API caller.*Why:** `422` indicates that the request was well formed but semantically invalid or too large.
     except ModelUnavailableError as exc:#Handles failures caused by an unavailable AI model.*Where:** Inside `_run_query()`.*Why:** It prevents model-unavailability errors from appearing as generic internal failures.
         raise HTTPException(status_code=503, detail=str(exc)) from exc#Raises an HTTP `503` response containing the model error.Where:** Returned to the caller.Why:** `503` indicates that the service is temporarily unable to process the request
@@ -45,7 +44,8 @@ def ask(request: QueryRequest) -> QueryResponse:#Defines the POST question handl
         sources=result["sources"],#Adds source references.*Where:** Inside `QueryResponse`.**Why:** It shows which document content was used.
         latency=perf_counter() - started_at,#Measures elapsed request time by subtracting the start time from the current timer.*Where:** Inside `QueryResponse`.*Why:** It reports request latency in seconds.
         mode=request.mode,#Includes the selected query mode.*Where:** Inside `QueryResponse`.**Why:** It confirms whether the request used `rag` or `direct` processing
-        retrieved_chunks=result["retrieved_chunks"],#Adds the number of retrieved document chunks.*Where:** Inside `QueryResponse`.*Why:** It exposes retrieval behavior for monitoring and debugging        prompt_tokens=result["prompt_tokens"],#Adds the number of prompt tokens consumed.**Where:** Inside `QueryResponse`.**Why:** It supports usage monitoring and cost estimation.
+        retrieved_chunks=result["retrieved_chunks"],#Adds the number of retrieved document chunks.*Where:** Inside `QueryResponse`.*Why:** It exposes retrieval behavior for monitoring and debugging      
+        prompt_tokens=result["prompt_tokens"],#Adds the number of prompt tokens consumed.**Where:** Inside `QueryResponse`.**Why:** It supports usage monitoring and cost estimation.
         completion_tokens=result["completion_tokens"],
     )#Adds the number of generated completion tokens.*Where:** Inside `QueryResponse`.*Why:** It supports usage monitoring and cost estimation
 
