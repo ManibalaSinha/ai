@@ -18,7 +18,7 @@ class WhitespaceTokenizer:#Defines a fake tokenizer class. | Test file. | Avoids
 def test_chunk_text_overlaps_adjacent_chunks(monkeypatch):#Defines a chunk-overlap test. | Test module. | Verifies that neighboring chunks share expected text at their boundaries.
     monkeypatch.setattr(#Replaces an attribute temporarily.  | Pytest. | Prevents real model loading.
         embeddings,#embeddings| Target module.
-        "_load_model",#| "_load_model"| Attribute being replaced.
+        "_load_model",#"_load_model"| Attribute being replaced.
         lambda: (None, WhitespaceTokenizer(), None),#lambda:| Defines a small anonymous function.Python.|Provides a fake return value.None|First returned value.
     )
 
@@ -47,10 +47,10 @@ def test_local_answer_generator_returns_generated_text(monkeypatch):#Defines the
 
     class FakeTokenizer:#creates a fake tokenizer.
         def encode(self, text, **kwargs):#simulates converting text to tokens.**kwargs`: accepts additional keyword arguments without needing to use them.
-            return text.split()#separates words.Why? test does not need a real tokenizer.
+            return text.split()#separates words.where,Why? test does not need a real tokenizer.
 
     class FakeGenerator:#Creates a stand-in for the Hugging Face pipeline. | Inside the test. | Simulates only the generation behavior needed by `call_llm()`.
-        tokenizer = FakeTokenizer()
+        tokenizer = FakeTokenizer()# Attaches the fake tokenizer.    | Provides the tokenizer interface expected by the service.
 
         def __call__(self, prompt, **kwargs):#Implements the callable behavior of the fake generator. | Fake object. | Allows `llm_service.call_llm()` to call it as a pipeline function.
             assert prompt == "Answer from context"#Checks the prompt passed by `call_llm()`. | Inside the fake generator. | Ensures the caller sends the expected prompt unchanged.
@@ -68,11 +68,11 @@ def test_local_answer_generator_reports_removed_pipeline_task(monkeypatch):#Defi
     monkeypatch.setitem(#Starts temporary insertion into `sys.modules`. | pytest monkeypatch fixture. | Replaces the imported module only for this test.
         __import__("sys").modules,#Identifies Python’s module registry as the target. | System module dictionary. | Allows the test to replace `transformers` as if it were imported.
         "transformers",#Names the module to replace. | Module registry key. | `_load_generator()` performs `from transformers import pipeline` from this entry.
-        SimpleNamespace(pipeline=removed_task),#| Creates a fake module-like object exposing `pipeline`. | Temporary `transformers` replacement. | Its `pipeline` function raises `KeyError`, simulating the removed task.
+        SimpleNamespace(pipeline=removed_task),#Creates a fake module-like object exposing `pipeline`. | Temporary `transformers` replacement. | Its `pipeline` function raises `KeyError`, simulating the removed task.
     )
     monkeypatch.setattr(llm_service, "_generator", None)#Resets the cached local generator. | `llm_service` module state. | Forces `_load_generator()` to attempt loading again. 
     with pytest.raises(ModelUnavailableError, match="Could not load local answer model"):#Requires `_load_generator()` to raise `ModelUnavailableError` with matching text. | Test context manager. | Verifies low-level model errors are converted into an informative application exception.
-        llm_service._load_generator()#Calls the real model-loading function. | `app/services/llm_service.py`. | Triggers `_load_generator()`’s exception-handling branch for verification.
+        llm_service._load_generator()#Calls the real model-loading function. |`app/services/llm_service.py`. | Triggers `_load_generator()`’s exception-handling branch for verification.
 
 def _set_vector_store(monkeypatch, tmp_path, embedding_map):#Defines the vector-ranking and cache test. | Test module. | Verifies ranking, determinism, and normalized-matrix reuse.
     monkeypatch.setattr(vector_store, "CHROMA_DB_PATH", tmp_path)#Begins replacing a vector-store attribute. | pytest monkeypatch fixture. | Resets global vector-store state without changing real modules permanently.
@@ -111,14 +111,14 @@ def test_chroma_search_ranks_cosine_similarity_and_persists(monkeypatch, tmp_pat
     assert vector_store.search_vector("question", top_k=2) == results#Searches again after resetting the cached objects.Why? Checks that the database can be reopened and the previously stored results are still available.
 
 def test_vector_search_rejects_nonpositive_top_k():#Defines test.| Test file.| Checks search input validation.
-    with pytest.raises(ValueError,#Expects ValueError.| Pytest. | Confirms invalid values are rejected 
-match="top_k"):#Checks error message.| Pytest.            | Ensures the message mentions the invalid parameter.
-        vector_store.search_vector("question",#Calls actual search function. | vector_store.py.   | Tests validation. Search query.                 | Function argument. | Provides a query.                                
+    with pytest.raises(ValueError,#Expects ValueError.|Pytest.| Confirms invalid values are rejected 
+match="top_k"):#Checks error message.| Pytest.| Ensures the message mentions the invalid parameter.
+        vector_store.search_vector("question",#Calls actual search function. | vector_store.py.| Tests validation. Search query.                 | Function argument. | Provides a query.                                
 top_k=0)#Requests zero results.Function argument.|Tests invalid search configuration.|Why is zero invalid?`top_k` tells the system how many relevant documents to retrieve. Zero means no results, which this implementation is designed to reject.
 
 
 def test_rag_respects_context_budget_and_reports_usage(monkeypatch):#Defines a test for RAG.* Receives the pytest monkeypatch fixture.* Checks context selection and usage reporting.
-    monkeypatch.setattr(
+    monkeypatch.setattr(#Replace vector search,where
         vector_store,#vector_store| Target
         "search_vector",#Function being replaced. | Avoids real database retrieval.
         lambda query, top_k:#Fake search function.    | Accepts the expected arguments
@@ -144,12 +144,12 @@ def test_rag_respects_context_budget_and_reports_usage(monkeypatch):#Defines a t
 
 def test_direct_mode_skips_retrieval(monkeypatch):#Defines a test to ensure direct mode bypasses document retrieval.
 
-    monkeypatch.setattr(
-        vector_store,#Target module.             | Identifies retrieval component.
-        "search_vector",#Function replaced.         | Controls the search result.
+    monkeypatch.setattr(#Replaces an attribute temporarily.| Pytest.| Prevents real model loading.                 
+        vector_store,#Target module. | Identifies retrieval component.
+        "search_vector",#Function replaced.| Controls the search result.
         lambda *args, **kwargs:#Fake search function. | Accepts search arguments pytest.fail("direct mode must not retrieve"),
     )
-    monkeypatch.setattr(#Replaces vector search.    | Avoids a real database
+    monkeypatch.setattr(#Replaces actual LLM generation with a fake response.
         rag,
         "call_llm_with_usage",
         lambda prompt: ("direct answer", 8, 2),#Returns:Answer: `direct answer` Prompt tokens: `8`,Completion tokens: `2`
@@ -166,8 +166,9 @@ def test_direct_mode_skips_retrieval(monkeypatch):#Defines a test to ensure dire
 
 
 def test_rag_rejects_irrelevant_retrieval(monkeypatch):#Defines a test for irrelevant search results.
-    monkeypatch.setattr(vector_store, "search_vector", lambda *args, **kwargs: [("noise", -0.5)])#Replaces vector search.Avoids a real database
-    monkeypatch.setattr(rag, "RAG_MIN_SIMILARITY", 0)#
+    monkeypatch.setattr(vector_store, "search_vector", lambda *args, **kwargs: [("noise", -0.5)])#Replaces vector search.Avoids a real database, "noise"|Irrelevant document.|Simulates unrelated content.|-0.5| Negative similarity score.|Represents a poor match in this test's scoring setup.
+
+    monkeypatch.setattr(rag, "RAG_MIN_SIMILARITY", 0)#Temporarily sets the minimum similarity threshold to zero.Why? A score of `-0.5` is below zero, so it should be rejected.
 
     with pytest.raises(rag.NoDocumentsError, match="relevant enough"):#Expects an exception.| Checks error handling. Expected custom exception. | Indicates no suitable documents were found. | Checks the error message.  | Confirms the correct failure explanation.
         rag.query_documents("question")#Calls actual RAG function. | Exercises retrieval filtering.Supplies user question.    | Starts the retrieval process. 
