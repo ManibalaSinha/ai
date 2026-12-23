@@ -16,11 +16,10 @@ class WhitespaceTokenizer:#Defines a fake tokenizer class. | Test file. | Avoids
         return " ".join(tokens)#Joins tokens using spaces. | Inside decode(). | Reconstructs readable text.
 
 def test_chunk_text_overlaps_adjacent_chunks(monkeypatch):#Defines a chunk-overlap test. | Test module. | Verifies that neighboring chunks share expected text at their boundaries.
-    monkeypatch.setattr(
-        embeddings,#Replaces an attribute temporarily.  | Pytest. | Prevents real model loading.| embeddings| Target module.
-        "_load_model",#| "_load_model"         | Attribute being replaced.
-        lambda: (None, WhitespaceTokenizer(), None),#| lambda:| Defines a small anonymous function. | Python.| Provides a fake return value. 
-| None | First returned value.
+    monkeypatch.setattr(#Replaces an attribute temporarily.  | Pytest. | Prevents real model loading.
+        embeddings,#embeddings| Target module.
+        "_load_model",#| "_load_model"| Attribute being replaced.
+        lambda: (None, WhitespaceTokenizer(), None),#lambda:| Defines a small anonymous function.Python.|Provides a fake return value.None|First returned value.
     )
 
     chunks = embeddings.chunk_text(#Calls the real chunking function and stores its result in `chunks`. | `app/services/embeddings.py`. | Produces the data that the assertion later validates.
@@ -55,8 +54,7 @@ def test_local_answer_generator_returns_generated_text(monkeypatch):#Defines the
 
         def __call__(self, prompt, **kwargs):#Implements the callable behavior of the fake generator. | Fake object. | Allows `llm_service.call_llm()` to call it as a pipeline function.
             assert prompt == "Answer from context"#Checks the prompt passed by `call_llm()`. | Inside the fake generator. | Ensures the caller sends the expected prompt unchanged.
-            assert kwargs == {"max_new_tokens": 128, "truncation": False}#
-Checks the generation options. | Inside the fake generator. | Confirms token limits and truncation settings remain correct.
+            assert kwargs == {"max_new_tokens": 128, "truncation": False}#Checks the generation options. | Inside the fake generator. | Confirms token limits and truncation settings remain correct.
             return [{"generated_text": "  A local answer.  "}]#Returns the model-like response structure with extra whitespace. | Fake generator return value. | Tests extraction and whitespace trimming separately from model generation.
 
     monkeypatch.setattr(llm_service, "_generator", FakeGenerator())#Replaces `_generator` with the fake callable. | In-memory test state. | Prevents `call_llm()` from loading the real local model.
@@ -84,14 +82,13 @@ def _set_vector_store(monkeypatch, tmp_path, embedding_map):#Defines the vector-
 
         embeddings,#Target module.           | Identifies embedding functions.
         "embed_texts",#Function being replaced. | Replaces real batch embedding generation.
-        lambda texts: [embedding_map[text] for text in texts],#Defines fake function.     | Receives a list of texts.embedding_map[text] | Looks up a vector. | Returns a predefined embedding.          | for text in texts   | Iterates over input texts. | Produces one vector per text.
+        lambda texts: [embedding_map[text] for text in texts],#Defines fake function.Receives a list of texts.embedding_map[text] | Looks up a vector. | Returns a predefined embedding.          | for text in texts   | Iterates over input texts. | Produces one vector per text.
 
     )
-    monkeypatch.setattr(#
-This replaces the single-text embedding function
+    monkeypatch.setattr(#This replaces the single-text embedding function
         embeddings,#Target module.             | Identifies embedding functions.
         "embed_text",#`embed_text()` handles one text.Why? Vector search needs an embedding for the search question.
-        lambda text: embedding_map[text],
+        lambda text: embedding_map[text],#Defines fake function.embedding_map[text] | Looks up a vector. | Returns a predefined embedding. 
     )
 
 
@@ -102,28 +99,25 @@ def test_chroma_search_ranks_cosine_similarity_and_persists(monkeypatch, tmp_pat
         "question": [0.8, 0.2],#Search-query direction.|Why? Fake vectors make the ranking predictable without generating real ML embeddings.
     }
     _set_vector_store(monkeypatch, tmp_path, embedding_map)#Calls the helper function from Section 8.It resets the test database and replaces embedding functions.
-    ids = vector_store.add_chunks(["first", "second"])#| ids =| Stores returned identifiers.| Allows us to verify storage. vector_store.add_chunks() | Calls real application function. | Tests inserting chunks into Chroma.| ["first", "second"]| Supplies two text chunks.| Provides test documents.
+    ids = vector_store.add_chunks(["first", "second"])# ids =| Stores returned identifiers.| Allows us to verify storage. vector_store.add_chunks() | Calls real application function. | Tests inserting chunks into Chroma.| ["first", "second"]| Supplies two text chunks.| Provides test documents.
     results = vector_store.search_vector("question", top_k=2)#`search_vector()` searches the database.* `"question"` is the query.* `top_k=2` requests the two most relevant results.* `results` stores the returned documents and similarity scores.
     assert len(ids) == 2#Verifies that two identifiers were returned.
 
     assert all(isinstance(vector_id, str) for vector_id in ids)#`all()` checks every element.* `isinstance()` checks an object's type.* `vector_id` represents each ID.* `str` means string.Why? Ensures all returned vector IDs are strings.
-    assert [chunk for chunk, _ in results] == ["first", "second"]#list comprehension.
-* `for chunk, _ in results`: loops through results.* `chunk`: gets the document text.* `_`: ignores the similarity score for this particular assertion.* The resulting list is compared with the expected order.Why? Checks that the first document is ranked ahead of the second.
+    assert [chunk for chunk, _ in results] == ["first", "second"]#list comprehension.* `for chunk, _ in results`: loops through results.* `chunk`: gets the document text.* `_`: ignores the similarity score for this particular assertion.* The resulting list is compared with the expected order.Why? Checks that the first document is ranked ahead of the second.
     assert results[0][1] > results[1][1]#results[0] | First search result.             | [1] | Similarity score in that result.| results[1] | Second search result.            |Why? The first document should have a higher similarity score
     monkeypatch.setattr(vector_store, "_client", None)#Simulates losing the current cached Chroma client.
     monkeypatch.setattr(vector_store, "_collection", None)#Simulates losing the cached collection reference.
     assert vector_store.search_vector("question", top_k=2) == results#Searches again after resetting the cached objects.Why? Checks that the database can be reopened and the previously stored results are still available.
 
-def test_vector_search_rejects_nonpositive_top_k():# | Defines test.| Test file.| Checks search input validation.
+def test_vector_search_rejects_nonpositive_top_k():#Defines test.| Test file.| Checks search input validation.
     with pytest.raises(ValueError,#Expects ValueError.| Pytest. | Confirms invalid values are rejected 
 match="top_k"):#Checks error message.| Pytest.            | Ensures the message mentions the invalid parameter.
         vector_store.search_vector("question",#Calls actual search function. | vector_store.py.   | Tests validation. Search query.                 | Function argument. | Provides a query.                                
-top_k=0)#Requests zero results.        | Function argument. | Tests invalid search configuration.|Why is zero invalid?`top_k` tells the system how many relevant documents to retrieve. Zero means no results, which this implementation is designed to reject.
+top_k=0)#Requests zero results.Function argument.|Tests invalid search configuration.|Why is zero invalid?`top_k` tells the system how many relevant documents to retrieve. Zero means no results, which this implementation is designed to reject.
 
 
-def test_rag_respects_context_budget_and_reports_usage(monkeypatch):#Defines a test for RAG.
-* Receives the pytest monkeypatch fixture.
-* Checks context selection and usage reporting.
+def test_rag_respects_context_budget_and_reports_usage(monkeypatch):#Defines a test for RAG.* Receives the pytest monkeypatch fixture.* Checks context selection and usage reporting.
     monkeypatch.setattr(
         vector_store,#vector_store| Target
         "search_vector",#Function being replaced. | Avoids real database retrieval.
@@ -132,15 +126,14 @@ def test_rag_respects_context_budget_and_reports_usage(monkeypatch):#Defines a t
  ("another source", 0.8)],#Second fake result. | Represents another relevant document. Why? We want to test RAG independently of Chroma.
 
     )
-    monkeypatch.setattr(rag, "count_tokens", lambda text: len(text.split()))#* Replaces the real token counter.* Splits the text into words.* Counts the words.Why? Makes token counting predictable without a tokenizer model.
+    monkeypatch.setattr(rag, "count_tokens", lambda text: len(text.split()))#Replaces the real token counter.* Splits the text into words.* Counts the words.Why? Makes token counting predictable without a tokenizer model.
     captured = {}#Creates an empty dictionary.Why? Stores the prompt sent to the fake LLM so the test can inspect it later.
     def fake_call(prompt):#Defines fake LLM function.  | Replaces real generation.
         captured["prompt"] = prompt#Saves the generated prompt. | Allows prompt inspection
-        return "grounded answer", 12, 3#
-Fake answer.| Represents LLM output.| 12| Prompt token count.| Simulates input usage.| 3| Completion token count.     | Simulates output usage.   |The function returns a tuple of three values
-    monkeypatch.setattr(rag, "call_llm_with_usage", fake_call)#Why? Prevents real model generation while testing the actual RAG orchestration.
+        return "grounded answer", 12, 3#Fake answer.| Represents LLM output.| 12| Prompt token count.| Simulates input usage.| 3| Completion token count.     | Simulates output usage.   |The function returns a tuple of three values
+    monkeypatch.setattr(rag, "call_llm_with_usage", fake_call)#Prevents real model generation while testing the actual RAG orchestration.
     monkeypatch.setattr(rag, "RAG_MAX_INPUT_TOKENS", 26)#Replaces the maximum input token budget with 26.Why? Creates a controlled budget for the test.
-    result = rag.query_documents("what is relevant?")#* Calls the real RAG function.* Supplies a question.* Stores the response in `result`.
+    result = rag.query_documents("what is relevant?")#Calls the real RAG function.* Supplies a question.* Stores the response in `result`.
     assert "relevant source" in captured["prompt"]#Verifies that the retrieved relevant source is included in the LLM prompt.
     assert result["answer"] == "grounded answer"#Checks that RAG returns the fake LLM answer.
     assert result["retrieved_chunks"] == 1#Checks that only one chunk was included in the final context.
@@ -155,7 +148,7 @@ def test_direct_mode_skips_retrieval(monkeypatch):#Defines a test to ensure dire
         vector_store,#Target module.             | Identifies retrieval component.
         "search_vector",#Function replaced.         | Controls the search result.
         lambda *args, **kwargs:#Fake search function. | Accepts search arguments pytest.fail("direct mode must not retrieve"),
-    )#
+    )
     monkeypatch.setattr(#Replaces vector search.    | Avoids a real database
         rag,
         "call_llm_with_usage",
@@ -173,9 +166,8 @@ def test_direct_mode_skips_retrieval(monkeypatch):#Defines a test to ensure dire
 
 
 def test_rag_rejects_irrelevant_retrieval(monkeypatch):#Defines a test for irrelevant search results.
-    monkeypatch.setattr(vector_store, "search_vector", lambda *args, **kwargs: [("noise", -0.5)])
-    monkeypatch.setattr(rag, "RAG_MIN_SIMILARITY", 0)
+    monkeypatch.setattr(vector_store, "search_vector", lambda *args, **kwargs: [("noise", -0.5)])#Replaces vector search.Avoids a real database
+    monkeypatch.setattr(rag, "RAG_MIN_SIMILARITY", 0)#
 
     with pytest.raises(rag.NoDocumentsError, match="relevant enough"):#Expects an exception.| Checks error handling. Expected custom exception. | Indicates no suitable documents were found. | Checks the error message.  | Confirms the correct failure explanation.
-        rag.query_documents("question")#
-Calls actual RAG function. | Exercises retrieval filtering.Supplies user question.    | Starts the retrieval process. 
+        rag.query_documents("question")#Calls actual RAG function. | Exercises retrieval filtering.Supplies user question.    | Starts the retrieval process. 
