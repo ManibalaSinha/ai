@@ -4,7 +4,7 @@ from typing import TypedDict#Imports `TypedDict`, which defines structured dicti
 from app.services import vector_store#Imports the vector-store module.*Where:** Used inside `query_documents()`.Why:** It provides document similarity search through `search_vector()`.
 from app.services.llm_service import (#Starts importing several functions and exceptions from the local LLM service.Where:** Used by `query_documents()` and `rag_pipeline()`.Why:** The RAG service needs prompt validation, token counting, answer generation, and usage information.
     PromptTooLongError,#Imports the custom exception for prompts beyond the allowed size.Where:** Used when no retrieved chunk can fit the token budget.*Why:** It gives callers a specific error for oversized prompts.
-    call_llm_with_usage,#**What:** Imports the answer-generation function that returns token usage.Where:** Used in both direct and RAG query modes.Why:** The API needs the answer and prompt/completion token counts.
+    call_llm_with_usage,#Imports the answer-generation function that returns token usage.Where:** Used in both direct and RAG query modes.Why:** The API needs the answer and prompt/completion token counts.
     count_tokens,#Imports the model-aware token-counting function.Where:** Used while selecting document chunks.Why:** It ensures the generated prompt remains within the configured input budget.
 )
 from app.utils.config import RAG_MAX_INPUT_TOKENS, RAG_MIN_SIMILARITY, RAG_TOP_K#Imports RAG configuration values.Where:** Used throughout `query_documents()`.Why:** They control the maximum prompt size, minimum similarity, and number of searched chunks.
@@ -43,12 +43,10 @@ def query_documents(query: str, mode: str = "rag") -> QueryResult:#Defines the m
     top_chunks = [#Begins filtering retrieved chunks by similarity.Where:** After confirming that search returned chunks.Why:** Retrieved documents below the configured threshold should not reach the prompt.
         (chunk, score)#Defines each filtered tuple’s unpacked variables.Where:** In the list comprehension.Why:** It preserves each chunk alongside its similarity score.
         for chunk, score in top_chunks#Iterates over the original retrieved chunk tuples.Where:** Inside the list comprehension.Why:** It examines every retrieved chunk and score.
-        if score >= RAG_MIN_SIMILARITY#Keeps only chunks meeting the similarity threshold.
-*Where:** In the list-comprehension filter.*Why:** Low-relevance chunks could produce unsupported or misleading answers.
+        if score >= RAG_MIN_SIMILARITY#Keeps only chunks meeting the similarity threshold.*Where:** In the list-comprehension filter.*Why:** Low-relevance chunks could produce unsupported or misleading answers.
     ]
     if not top_chunks:#Checks whether any chunks passed similarity filtering.Where:** After threshold filtering.Why:** Retrieved documents may exist but still be irrelevant to the query.
-        raise NoDocumentsError("No documents were relevant enough to answer this query")#
-Raises the no-relevant-document exception.Where:** When no chunk passes `RAG_MIN_SIMILARITY`.Why:** It informs the caller that the available documents cannot support an answer
+        raise NoDocumentsError("No documents were relevant enough to answer this query")#Raises the no-relevant-document exception.Where:** When no chunk passes `RAG_MIN_SIMILARITY`.Why:** It informs the caller that the available documents cannot support an answer
     base_prompt = (#Begins building the RAG prompt template.Where:** Before chunk-budget selection.Why:** It defines shared instructions and placeholders for document context and the question.
         "Answer the question using only the supplied document context. "#Adds the grounding instruction.Where:** In `base_prompt`.Why:** It prevents the model from inventing information outside the supplied documents.
         "If the context does not contain the answer, say so.\n\n"#Adds the no-answer instruction.Where:** In `base_prompt`.Why:** It makes the model acknowledge insufficient context instead of guessing.
@@ -60,8 +58,7 @@ Raises the no-relevant-document exception.Where:** When no chunk passes `RAG_MIN
         candidate = "\n\n".join([*used_chunks, chunk])#Builds the text containing all currently selected chunks plus the candidate.Where:** Inside the chunk loop.Why:** It tests whether adding this chunk would fit the prompt budget.
         prompt = base_prompt.replace("Context:\n\n", f"Context:\n{candidate}\n\n")#Creates a candidate prompt containing the document context.Where:** After assembling `candidate`.*Why:** It replaces the context placeholder for token-count validation.
         if count_tokens(prompt) > RAG_MAX_INPUT_TOKENS:#Checks whether the candidate prompt exceeds the input-budget limit.*Where:** After building the candidate prompt.Why:** Oversized prompts should not be sent to the model.
-            continue#Skips the current chunk.
-Where:** When the candidate prompt exceeds the token limit.*Why:** The chunk loop tries later combinations individually rather than exceeding the model limit.
+            continue#Skips the current chunk.Where:** When the candidate prompt exceeds the token limit.*Why:** The chunk loop tries later combinations individually rather than exceeding the model limit.
         used_chunks.append(chunk)#Adds the candidate chunk to the selected context.*Where:** When the candidate prompt fits.Why:** It ensures the chunk is included in the final prompt.
 
     if not used_chunks:#Checks whether any chunks fit the token budget.Where:** After processing all relevant chunks.Why:** The final prompt cannot be grounded in document context if every chunk is too large.
